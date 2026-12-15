@@ -115,6 +115,48 @@ func wrap(action string, err error) error {
 	return nil
 }
 
+func (m Manager) PreviewRemove(packages []string) (string, error) {
+	if !m.Available() {
+		return "", errors.New("no supported package manager is available")
+	}
+	if len(packages) == 0 {
+		return "", errors.New("no packages were selected for removal")
+	}
+	args, err := m.removePreviewArgs(packages)
+	if err != nil {
+		return "", err
+	}
+	command := exec.Command(m.Path, args...)
+	output, runErr := command.CombinedOutput()
+	preview := strings.TrimSpace(string(output))
+	// DNF's --assumeno intentionally aborts the transaction after displaying
+	// its solved transaction. That non-zero exit is expected for a successful preview.
+	if runErr != nil && !(m.Kind == "dnf" && strings.Contains(strings.ToLower(preview), "operation aborted")) {
+		return preview, fmt.Errorf("could not simulate package removal: %w", runErr)
+	}
+	if preview == "" {
+		return "", errors.New("package manager returned an empty removal preview")
+	}
+	return preview, nil
+}
+
+func (m Manager) removePreviewArgs(packages []string) ([]string, error) {
+	args := append([]string{}, packages...)
+	switch m.Kind {
+	case "apt":
+		args = append([]string{"-s", "remove", "--"}, args...)
+	case "dnf":
+		args = append([]string{"remove", "--assumeno", "--setopt=clean_requirements_on_remove=False"}, args...)
+	case "pacman":
+		args = append([]string{"-R", "--print"}, args...)
+	case "zypper":
+		args = append([]string{"--non-interactive", "remove", "--dry-run"}, args...)
+	default:
+		return nil, fmt.Errorf("removal preview is not supported for package manager %q", m.Kind)
+	}
+	return args, nil
+}
+
 func (m Manager) RemovePackages(packages []string) error {
 	if !m.Available() { return errors.New("no supported package manager is available") }
 	if len(packages) == 0 { return errors.New("no packages were selected for removal") }
@@ -123,7 +165,9 @@ func (m Manager) RemovePackages(packages []string) error {
 	case "apt":
 		args = append([]string{"remove", "-y"}, args...)
 	case "dnf":
-		args = append([]string{"remove", "-y"}, args...)
+		// Do not automatically remove newly-unused dependencies during a reviewed
+		// cleanup operation. The user selected the exact package candidates.
+		args = append([]string{"remove", "-y", "--setopt=clean_requirements_on_remove=False"}, args...)
 	case "pacman":
 		args = append([]string{"-R", "--noconfirm"}, args...)
 	case "zypper":
