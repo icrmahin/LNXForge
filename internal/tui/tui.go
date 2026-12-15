@@ -551,7 +551,7 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 
 	case "toolbox":
 		fmt.Printf("  %sWORKSTATION TOOLBOX%s\n\n", cyan, reset)
-		items := []string{"Virtual machine setup (QEMU / KVM / libvirt)", "Authorized security lab (Nmap / Wireshark / tcpdump)", "Hardware diagnostics report", "Install hardware diagnostic utilities", "Developer tools (OpenCode / Hex / pnpm / Bun / Helix / gh)"}
+		items := []string{"Virtual machine setup (QEMU / KVM / libvirt)", "Authorized security lab (Nmap / Wireshark / tcpdump)", "Hardware diagnostics report", "Install hardware diagnostic utilities", "Developer tools (OpenCode CLI + Desktop / Hex / pnpm / Bun / Helix / gh)"}
 		for index, item := range items {
 			if index == cursor { fmt.Printf("  %s❯  %s%s\n", cyan, item, reset) } else { fmt.Printf("     %s\n", item) }
 		}
@@ -573,7 +573,7 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 			if toolboxAction == "virtualization" { fmt.Printf("\n  %sEnables libvirt and may add your user to libvirt/kvm groups. Log out and back in afterward.%s\n", muted, reset) }
 			if toolboxAction == "security" { fmt.Printf("\n  %sOnly scan hosts and networks you own or have explicit permission to assess.%s\n", muted, reset) }
 		case "devtools":
-			fmt.Println("  Installs terminal tools, Helix, GitHub CLI, pnpm, Bun, OpenCode CLI and Hex.")
+			fmt.Println("  Installs terminal tools, Helix, GitHub CLI, pnpm, Bun, OpenCode CLI + Desktop and Hex.")
 			fmt.Printf("  %sDownloads official user-level installers for runtime tools; native packages may ask for administrator access.%s\n", muted, reset)
 		}
 		fmt.Printf("\n  %sPress y to install   n to go back%s\n", cyan, reset)

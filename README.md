@@ -63,7 +63,7 @@ Desktop and shell detection are independent of package-manager selection. The te
 | `lnx security install` | Install authorized network-analysis tools |
 | `lnx hardware check` / `install-tools` | Inspect hardware and install diagnostic utilities |
 | `lnx desktop ...` | Inspect desktop support, install GNOME tools and manage themes |
-| `lnx devtools ...` | Install OpenCode, Hex, pnpm, Bun, Helix, GitHub CLI and terminal utilities |
+| `lnx devtools ...` | Install OpenCode CLI/Desktop, Hex, pnpm, Bun, Helix, GitHub CLI and terminal utilities |
 | `lnxforge themes ...` | Install and apply GTK theme packs |
 | `lnxforge debloat ...` | Scan and remove reviewed cleanup candidates |
 | `lnxforge profile ...` | Manage workstation profiles |

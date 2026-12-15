@@ -34,7 +34,7 @@ var bundles = []Bundle{
 	{ID: "virtualization", Name: "QEMU / KVM virtualization", Description: "QEMU, libvirt, Virtual Machine Manager and UEFI firmware for local virtual machines.", PackageKeys: []string{"vm-stack"}},
 	{ID: "security", Name: "Authorized security lab", Description: "Nmap, Wireshark, tcpdump, DNS tools, traceroute, whois and netcat for systems and networks you own or are authorized to test.", PackageKeys: []string{"security-network"}},
 	{ID: "hardware", Name: "Hardware diagnostics", Description: "PCI/USB inventory, disk health, NVMe tools, sensors, firmware and Vulkan diagnostics.", PackageKeys: []string{"hardware-utils"}},
-	{ID: "terminal", Name: "Terminal experience", Description: "Zsh, autosuggestions, syntax highlighting, fzf, ripgrep, fd, bat and jq.", PackageKeys: []string{"terminal-tools"}},
+	{ID: "terminal", Name: "Terminal experience", Description: "Zsh, autosuggestions, syntax highlighting, fzf, ripgrep, fd, bat and jq.", PackageKeys: []string{"terminal-tools", "fastfetch"}},
 	{ID: "desktop", Name: "GNOME desktop utilities", Description: "GNOME Tweaks and the Flatpak Extension Manager. This does not replace your desktop shell.", PackageKeys: []string{"gnome-tweaks"}},
 	{ID: "developer", Name: "Developer utilities", Description: "GitHub CLI and Rust Analyzer, in addition to the existing language stacks.", PackageKeys: []string{"developer-utils"}},
 }
