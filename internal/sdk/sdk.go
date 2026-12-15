@@ -128,8 +128,6 @@ func InstallFlutter() error {
 }
 
 func InstallAndroid() error {
-	home, err := os.UserHomeDir()
-	if err != nil { return err }
 	arch := runtime.GOARCH
 	googleArch := ""
 	systemImageArch := ""
