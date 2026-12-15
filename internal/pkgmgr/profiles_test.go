@@ -80,3 +80,12 @@ func TestRemovePreviewArgs(t *testing.T) {
 		t.Fatal("unsupported package manager was accepted")
 	}
 }
+
+func TestValidateProfileIDs(t *testing.T) {
+	if err := ValidateProfileIDs([]string{"javascript", "expo", "javascript"}); err != nil {
+		t.Fatalf("valid stacks rejected: %v", err)
+	}
+	if err := ValidateProfileIDs([]string{"made-up-stack"}); err == nil {
+		t.Fatal("unknown stack accepted")
+	}
+}
