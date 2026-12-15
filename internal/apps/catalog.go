@@ -24,13 +24,13 @@ var catalog = []App{
 	{ID: "com.brave.Browser", Name: "Brave", Category: "Browser", Description: "Privacy-focused Chromium-based browser."},
 	{ID: "org.chromium.Chromium", Name: "Chromium", Category: "Browser", Description: "Open-source Chromium browser."},
 	{ID: "com.google.Chrome", Name: "Google Chrome", Category: "Browser", Description: "Google Chrome stable browser."},
-	{ID: "com.visualstudio.code", Name: "Visual Studio Code", Category: "Code editor", Description: "Microsoft Visual Studio Code."},
+	{ID: "com.vivaldi.Vivaldi", Name: "Vivaldi", Category: "Browser", Description: "Customizable browser with workspaces, tab stacking and built-in productivity features."},
+	{ID: "com.visualstudio.code", Name: "Visual Studio Code", Category: "Code editor", Description: "Community-packaged proprietary VS Code Flatpak; not supported by Microsoft."},
 	{ID: "com.vscodium.codium", Name: "VSCodium", Category: "Code editor", Description: "Community-built, telemetry-free VS Code distribution."},
 	{ID: "dev.zed.Zed", Name: "Zed", Category: "Code editor", Description: "High-performance collaborative code editor."},
 	{ID: "io.neovim.nvim", Name: "Neovim", Category: "Code editor", Description: "Hyperextensible terminal-based text editor."},
-	{ID: "com.sublimetext.three", Name: "Sublime Text", Category: "Code editor", Description: "Fast, lightweight text editor."},
-	{ID: "com.obsidian.Obsidian", Name: "Obsidian", Category: "Productivity", Description: "Local-first notes and knowledge base."},
-	{ID: "md.obsidian.Obsidian", Name: "Obsidian (alternate ID)", Category: "Productivity", Description: "Alternate Flathub application ID; use only if listed by Flathub."},
+	{ID: "com.sublimehq.SublimeText", Name: "Sublime Text", Category: "Code editor", Description: "Fast, lightweight text editor; continued use requires a license."},
+	{ID: "md.obsidian.Obsidian", Name: "Obsidian", Category: "Productivity", Description: "Local-first notes and knowledge base."},
 }
 
 func Catalog() []App {
@@ -44,6 +44,11 @@ func Find(id string) (App, bool) {
 		if app.ID == id { return app, true }
 	}
 	return App{}, false
+}
+
+func ValidateIDs(ids []string) error {
+	_, err := validateIDs(ids)
+	return err
 }
 
 func Install(ids []string, manager pkgmgr.Manager) error {
