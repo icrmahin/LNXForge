@@ -2,6 +2,7 @@ package pkgmgr
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -87,5 +88,23 @@ func TestValidateProfileIDs(t *testing.T) {
 	}
 	if err := ValidateProfileIDs([]string{"made-up-stack"}); err == nil {
 		t.Fatal("unknown stack accepted")
+	}
+}
+
+func TestPreviewRemoveAcceptsDNFAssumeNoSimulation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dnf")
+	script := "#!/bin/sh\nprintf '%s\\n' 'Transaction Summary' 'Removing: old-tool' 'Operation aborted.'\nexit 1\n"
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil { t.Fatal(err) }
+	preview, err := New("dnf", path).PreviewRemove([]string{"old-tool"})
+	if err != nil { t.Fatalf("expected --assumeno abort to be treated as successful preview: %v", err) }
+	if !strings.Contains(preview, "Removing: old-tool") { t.Fatalf("preview did not include removal transaction: %q", preview) }
+}
+
+func TestPreviewRemoveRejectsFailedSimulation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dnf")
+	script := "#!/bin/sh\nprintf '%s\\n' 'Error: repository metadata unavailable'\nexit 1\n"
+	if err := os.WriteFile(path, []byte(script), 0o700); err != nil { t.Fatal(err) }
+	if _, err := New("dnf", path).PreviewRemove([]string{"old-tool"}); err == nil {
+		t.Fatal("failed DNF simulation was accepted")
 	}
 }
