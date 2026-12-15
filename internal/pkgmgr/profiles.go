@@ -1,0 +1,96 @@
+package pkgmgr
+
+import "sort"
+
+type Profile struct {
+	ID          string
+	Name        string
+	Description string
+	Packages    []string
+	Default     bool
+	Note        string
+}
+
+type packageDefinition struct {
+	Label string
+	Names map[string][]string
+}
+
+var packageCatalog = map[string]packageDefinition{
+	"git": {Label: "Git", Names: map[string][]string{"apt": {"git"}, "dnf": {"git"}, "pacman": {"git"}, "zypper": {"git"}}},
+	"curl": {Label: "curl", Names: map[string][]string{"apt": {"curl"}, "dnf": {"curl"}, "pacman": {"curl"}, "zypper": {"curl"}}},
+	"wget": {Label: "Wget", Names: map[string][]string{"apt": {"wget"}, "dnf": {"wget"}, "pacman": {"wget"}, "zypper": {"wget"}}},
+	"ca-certificates": {Label: "CA certificates", Names: map[string][]string{"apt": {"ca-certificates"}, "dnf": {"ca-certificates"}, "pacman": {"ca-certificates"}, "zypper": {"ca-certificates"}}},
+	"archive-tools": {Label: "Archive tools", Names: map[string][]string{"apt": {"unzip", "zip"}, "dnf": {"unzip", "zip"}, "pacman": {"unzip", "zip"}, "zypper": {"unzip", "zip"}}},
+	"jq": {Label: "jq", Names: map[string][]string{"apt": {"jq"}, "dnf": {"jq"}, "pacman": {"jq"}, "zypper": {"jq"}}},
+	"build-tools": {Label: "Native build tools", Names: map[string][]string{"apt": {"build-essential", "pkg-config"}, "dnf": {"gcc", "gcc-c++", "make", "pkgconf-pkg-config"}, "pacman": {"base-devel", "pkgconf"}, "zypper": {"gcc", "gcc-c++", "make", "pkg-config"}}},
+	"node": {Label: "Node.js and npm", Names: map[string][]string{"apt": {"nodejs", "npm"}, "dnf": {"nodejs", "npm"}, "pacman": {"nodejs", "npm"}, "zypper": {"nodejs", "npm"}}},
+	"python": {Label: "Python", Names: map[string][]string{"apt": {"python3", "python3-pip", "python3-venv"}, "dnf": {"python3", "python3-pip"}, "pacman": {"python", "python-pip"}, "zypper": {"python3", "python3-pip"}}},
+	"rust": {Label: "Rust toolchain", Names: map[string][]string{"apt": {"rustc", "cargo"}, "dnf": {"rust", "cargo"}, "pacman": {"rust"}, "zypper": {"rust", "cargo"}}},
+	"go": {Label: "Go", Names: map[string][]string{"apt": {"golang-go"}, "dnf": {"golang"}, "pacman": {"go"}, "zypper": {"go"}}},
+	"java": {Label: "OpenJDK development kit", Names: map[string][]string{"apt": {"default-jdk"}, "dnf": {"java-devel"}, "pacman": {"jdk-openjdk"}, "zypper": {"java-21-openjdk-devel"}}},
+	"android-tools": {Label: "Android platform tools", Names: map[string][]string{"apt": {"adb", "fastboot"}, "dnf": {"android-tools"}, "pacman": {"android-tools"}, "zypper": {"android-tools"}}},
+	"flutter-prerequisites": {Label: "Flutter Linux prerequisites", Names: map[string][]string{"apt": {"xz-utils", "libglu1-mesa"}, "dnf": {"xz", "mesa-libGLU"}, "pacman": {"xz", "glu"}, "zypper": {"xz", "Mesa-libGLU"}}},
+	"podman": {Label: "Podman", Names: map[string][]string{"apt": {"podman"}, "dnf": {"podman"}, "pacman": {"podman"}, "zypper": {"podman"}}},
+	"ripgrep": {Label: "ripgrep", Names: map[string][]string{"apt": {"ripgrep"}, "dnf": {"ripgrep"}, "pacman": {"ripgrep"}, "zypper": {"ripgrep"}}},
+	"fzf": {Label: "fzf", Names: map[string][]string{"apt": {"fzf"}, "dnf": {"fzf"}, "pacman": {"fzf"}, "zypper": {"fzf"}}},
+}
+
+var profiles = []Profile{
+	{ID: "essentials", Name: "Developer essentials", Description: "Git, networking tools, archives and native build tools.", Packages: []string{"git", "curl", "wget", "ca-certificates", "archive-tools", "build-tools"}, Default: true},
+	{ID: "javascript", Name: "JavaScript / TypeScript", Description: "Node.js and npm for modern JavaScript development.", Packages: []string{"node"}, Note: "pnpm and Bun can be added as user-level runtime managers in a later module."},
+	{ID: "nextjs", Name: "Next.js / React", Description: "Node.js prerequisites for React, Next.js and frontend projects.", Packages: []string{"node"}},
+	{ID: "expo", Name: "Expo / React Native", Description: "Node.js, OpenJDK and Android platform tools.", Packages: []string{"node", "java", "android-tools"}, Note: "The Android SDK and emulator are not installed by this first release."},
+	{ID: "python", Name: "Python", Description: "Python 3, pip and virtual-environment support.", Packages: []string{"python"}},
+	{ID: "rust", Name: "Rust", Description: "Rust compiler and Cargo package manager.", Packages: []string{"rust"}},
+	{ID: "go", Name: "Go", Description: "Go programming language toolchain.", Packages: []string{"go"}},
+	{ID: "flutter", Name: "Flutter / Android", Description: "Linux prerequisites for Flutter and Android development.", Packages: []string{"git", "curl", "archive-tools", "flutter-prerequisites", "java", "android-tools"}, Note: "Installs prerequisites only. Flutter SDK, Android SDK and emulator setup are separate guided tasks."},
+	{ID: "containers", Name: "Containers / DevOps", Description: "Podman and command-line utilities for development workflows.", Packages: []string{"podman", "jq", "ripgrep", "fzf"}},
+}
+
+func Profiles() []Profile {
+	result := make([]Profile, len(profiles))
+	copy(result, profiles)
+	return result
+}
+
+type Plan struct {
+	Packages     []string
+	Unsupported  []string
+	Descriptions []string
+}
+
+func BuildPlan(profileIDs []string, manager string) Plan {
+	selected := make(map[string]bool, len(profileIDs))
+	for _, id := range profileIDs { selected[id] = true }
+	logical := make(map[string]bool)
+	for _, profile := range profiles {
+		if selected[profile.ID] {
+			for _, key := range profile.Packages { logical[key] = true }
+		}
+	}
+	keys := make([]string, 0, len(logical))
+	for key := range logical { keys = append(keys, key) }
+	sort.Strings(keys)
+	seenPackages := make(map[string]bool)
+	var plan Plan
+	for _, key := range keys {
+		definition, ok := packageCatalog[key]
+		if !ok { plan.Unsupported = append(plan.Unsupported, key); continue }
+		names, ok := definition.Names[manager]
+		if !ok || len(names) == 0 {
+			plan.Unsupported = append(plan.Unsupported, definition.Label)
+			continue
+		}
+		plan.Descriptions = append(plan.Descriptions, definition.Label)
+		for _, name := range names {
+			if !seenPackages[name] {
+				seenPackages[name] = true
+				plan.Packages = append(plan.Packages, name)
+			}
+		}
+	}
+	sort.Strings(plan.Packages)
+	sort.Strings(plan.Unsupported)
+	return plan
+}
