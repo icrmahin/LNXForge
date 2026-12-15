@@ -178,7 +178,7 @@ Desktop and shell detection are independent of package-manager selection. The TU
 
 ## Development
 
-Requirements: Go 1.23+ and a Linux terminal with `stty` for interactive mode.
+Requirements: Go 1.26+ and a Linux terminal with `stty` for interactive mode.
 
 ```sh
 make check
