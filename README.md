@@ -46,6 +46,9 @@ See [Installation](docs/INSTALLATION.md) for pinned versions, custom install pat
 | DNF | Fedora, RHEL and derivatives |
 | Pacman | Arch Linux and derivatives |
 | Zypper | openSUSE and SUSE |
+| APK | Alpine Linux |
+| XBPS | Void Linux |
+| eopkg | Solus |
 
 Desktop and shell detection are independent of package-manager selection. The terminal interface can run in GNOME, KDE Plasma, XFCE, Cinnamon, MATE, Budgie, LXQt, Hyprland, Sway and other terminal environments. Automatic GTK theme application is narrower: GNOME, Budgie, Cinnamon, MATE and XFCE. LNXForge binaries target Linux x86_64 and AArch64.
 

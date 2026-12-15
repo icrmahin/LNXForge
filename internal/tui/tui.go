@@ -395,15 +395,26 @@ func RunWithOptions(version string, info system.Info, manager pkgmgr.Manager, in
 					}
 				}
 			case keySelectAll:
-				allSelected := len(visibleTasks) > 0
+				multiCount := 0
+				allSelected := true
 				for _, item := range visibleTasks {
-					if item.MultiSelect && !taskSelected[item.ID] { allSelected = false }
+					if !item.MultiSelect { continue }
+					multiCount++
+					if !taskSelected[item.ID] { allSelected = false }
 				}
-				for _, item := range visibleTasks {
-					if item.MultiSelect {
-						if allSelected { delete(taskSelected, item.ID) } else { taskSelected[item.ID] = true }
-					} else if !allSelected {
-						delete(taskSelected, item.ID)
+				if multiCount > 0 && allSelected {
+					for _, item := range visibleTasks {
+						if item.MultiSelect { delete(taskSelected, item.ID) }
+					}
+				} else {
+					// Selecting a batch clears any previously selected single-action task,
+					// even if that item is currently hidden by the category/search filter.
+					for id := range taskSelected {
+						selected, ok := tasks.Find(taskCatalog, id)
+						if ok && !selected.MultiSelect { delete(taskSelected, id) }
+					}
+					for _, item := range visibleTasks {
+						if item.MultiSelect { taskSelected[item.ID] = true }
 					}
 				}
 			case keySearch:
