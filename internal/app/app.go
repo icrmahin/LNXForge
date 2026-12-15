@@ -2,13 +2,19 @@ package app
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
 
+	"github.com/icrmahin/LNXForge/internal/apps"
+	"github.com/icrmahin/LNXForge/internal/debloat"
 	"github.com/icrmahin/LNXForge/internal/pkgmgr"
+	"github.com/icrmahin/LNXForge/internal/profile"
+	"github.com/icrmahin/LNXForge/internal/sdk"
 	"github.com/icrmahin/LNXForge/internal/system"
+	"github.com/icrmahin/LNXForge/internal/themes"
 	"github.com/icrmahin/LNXForge/internal/tui"
 )
 
@@ -24,17 +30,36 @@ func Run(version string, args []string) int {
 		return 0
 	}
 	switch args[0] {
-	case "help", "--help", "-h": printHelp(); return 0
-	case "version", "--version", "-v": fmt.Printf("LNXForge %s\n", version); return 0
-	case "system", "info": printSystem(info); return 0
-	case "doctor", "check": printDoctor(info, manager); return 0
+	case "help", "--help", "-h":
+		printHelp()
+		return 0
+	case "version", "--version", "-v":
+		fmt.Printf("LNXForge %s\n", version)
+		return 0
+	case "system", "info":
+		printSystem(info)
+		return 0
+	case "doctor", "check":
+		printDoctor(info, manager)
+		return 0
 	case "setup":
 		if err := tui.Run(version, info, manager, "setup"); err != nil {
 			fmt.Fprintf(os.Stderr, "LNXForge: %v\n", err)
 			return 1
 		}
 		return 0
-	case "update", "upgrade": return runUpdate(manager)
+	case "update", "upgrade":
+		return runUpdate(manager)
+	case "apps":
+		return runApps(args[1:], manager)
+	case "themes", "theme":
+		return runThemes(args[1:], info, manager)
+	case "profile", "profiles":
+		return runProfiles(args[1:], manager, info)
+	case "debloat", "cleanup":
+		return runDebloat(args[1:], manager)
+	case "sdk":
+		return runSDK(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command: %s\n\n", args[0])
 		printHelp()
@@ -46,16 +71,40 @@ func printHelp() {
 	fmt.Println(`LNXForge — Linux workstation and developer environment manager
 
 Usage:
-  lnxforge              Open the interactive control center
-  lnxforge setup        Open guided developer setup
-  lnxforge system       Show detected system information
-  lnxforge doctor       Run environment diagnostics
-  lnxforge update       Update system packages (asks for confirmation)
-  lnxforge version      Print version
-  lnxforge help         Show this help
+  lnxforge                         Open the interactive control center
+  lnxforge setup                   Open guided developer setup
+  lnxforge system                  Show detected distribution, desktop and shell
+  lnxforge doctor                  Run environment diagnostics
+  lnxforge update                  Preview and confirm a native system update
+  lnxforge apps list               Browse the application catalog
+  lnxforge apps installed          List installed Flatpak applications
+  lnxforge apps install <ID...>    Install catalog applications
+  lnxforge apps remove <ID...>     Remove selected Flatpak applications
+  lnxforge themes list             Show optional appearance packs
+  lnxforge themes install <ID>     Install and apply a GTK theme pack
+  lnxforge themes apply <ID>      Apply an already-installed theme
+  lnxforge profile save <NAME>     Save a workstation manifest
+  lnxforge profile list            List saved workstation profiles
+  lnxforge profile show <NAME>    Inspect a saved profile
+  lnxforge profile apply <NAME>   Preview and apply a saved profile
+  lnxforge profile delete <NAME>  Delete a saved profile
+  lnxforge profile export <NAME> <FILE>
+  lnxforge profile import <FILE>
+  lnxforge debloat scan            Scan removable packages and Flatpaks
+  lnxforge debloat remove ...      Remove only reviewed scan candidates
+  lnxforge sdk doctor              Check Flutter and Android SDKs
+  lnxforge sdk flutter install     Install or update Flutter stable
+  lnxforge sdk android install     Install Google Android CLI and SDK
+  lnxforge sdk android update      Update Android SDK packages
+  lnxforge sdk emulator create [PROFILE]
+  lnxforge sdk emulator list
+  lnxforge sdk emulator start <NAME>
+  lnxforge version                 Print version
+  lnxforge help                    Show this help
 
-The first release supports package installation through APT, DNF, Pacman and Zypper.
-Desktop environments and shells are detected independently; no desktop is required.`)
+Package-manager adapters: APT, DNF, Pacman and Zypper.
+Desktop customization is capability-gated; package and SDK management work independently
+from GNOME or any particular shell.`)
 }
 
 func printSystem(info system.Info) {
@@ -82,6 +131,10 @@ func printDoctor(info system.Info, manager pkgmgr.Manager) {
 	_, sudoErr := exec.LookPath("sudo")
 	_, doasErr := exec.LookPath("doas")
 	check("Privilege escalation", os.Geteuid() == 0 || sudoErr == nil || doasErr == nil, "sudo or doas is needed for system package changes")
+	_, flatpakErr := exec.LookPath("flatpak")
+	fmt.Printf("[%s] %-28s %s\n", status(flatpakErr == nil), "Flatpak", optionalMessage(flatpakErr, "available", "not installed"))
+	_, gsettingsErr := exec.LookPath("gsettings")
+	fmt.Printf("[%s] %-28s %s\n", status(gsettingsErr == nil), "Desktop settings", optionalMessage(gsettingsErr, "gsettings available", "desktop-specific settings unavailable"))
 	fmt.Printf("[INFO] %-28s %s (optional)\n", "Desktop environment", info.Desktop)
 	check("Shell", info.Shell != "Unknown", info.Shell)
 	if !manager.Available() { fmt.Println("\nThis distribution does not yet have a LNXForge package-manager adapter.") }
@@ -104,6 +157,283 @@ func runUpdate(manager pkgmgr.Manager) int {
 	return 0
 }
 
+func runApps(args []string, manager pkgmgr.Manager) int {
+	if len(args) == 0 || args[0] == "list" {
+		fmt.Println("LNXForge · Application catalog (Flathub)")
+		for _, app := range apps.Catalog() { fmt.Printf("  %-17s %-25s %s\n", app.Category, app.Name, app.ID) }
+		fmt.Println("\nInstall: lnxforge apps install <application-id> [application-id ...]")
+		return 0
+	}
+	switch args[0] {
+	case "installed":
+		installed, err := apps.Installed()
+		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		if len(installed) == 0 { fmt.Println("No installed Flatpak applications found."); return 0 }
+		for _, app := range installed { fmt.Printf("  %-35s %s\n", app.ID, app.Name) }
+		return 0
+	case "install":
+		ids := args[1:]
+		if len(ids) == 0 { fmt.Fprintln(os.Stderr, "Provide one or more catalog application IDs. Run 'lnxforge apps list'."); return 2 }
+		fmt.Println("The following Flatpak applications will be installed:")
+		for _, id := range ids { fmt.Println("  ·", id) }
+		fmt.Println("Remote: Flathub (user installation)")
+		if !confirm("Continue? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := apps.Install(ids, manager); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		return 0
+	case "remove", "uninstall":
+		ids := args[1:]
+		if len(ids) == 0 { fmt.Fprintln(os.Stderr, "Provide one or more installed Flatpak application IDs."); return 2 }
+		fmt.Println("The following Flatpak applications will be uninstalled (application data is retained):")
+		for _, id := range ids { fmt.Println("  ·", id) }
+		if !confirm("Continue? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := apps.Remove(ids); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		return 0
+	default:
+		fmt.Fprintf(os.Stderr, "Unknown apps command %q. Use apps list|installed|install|remove.\n", args[0])
+		return 2
+	}
+}
+
+func runThemes(args []string, info system.Info, manager pkgmgr.Manager) int {
+	if len(args) == 0 || args[0] == "list" {
+		fmt.Println("LNXForge · Optional GTK appearance packs")
+		for _, theme := range themes.Catalog() {
+			fmt.Printf("  %-10s %-22s %s\n", theme.ID, theme.Style, theme.Name)
+			fmt.Printf("             %s\n", theme.Description)
+		}
+		fmt.Println("\nNote: These are GTK themes, not complete desktop-shell replacements.")
+		return 0
+	}
+	if len(args) < 2 { fmt.Fprintln(os.Stderr, "Usage: lnxforge themes install|apply <yaru|whitesur|fluent>"); return 2 }
+	switch args[0] {
+	case "install":
+		fmt.Printf("Theme: %s\nDesktop: %s\n", args[1], info.Desktop)
+		fmt.Println("This may download an upstream theme source archive and run its installer as your user.")
+		if !confirm("Install and apply this theme? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := themes.Install(args[1], info, manager); err != nil { fmt.Fprintf(os.Stderr, "Theme installation failed: %v\n", err); return 1 }
+		fmt.Println("Theme installed and applied where supported. Some GTK applications may need to be restarted.")
+		return 0
+	case "apply":
+		if !confirm("Apply this already-installed GTK theme? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := themes.Apply(args[1], info); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		return 0
+	default:
+		fmt.Fprintf(os.Stderr, "Unknown themes command %q. Use themes list|install|apply.\n", args[0])
+		return 2
+	}
+}
+
+func runProfiles(args []string, manager pkgmgr.Manager, info system.Info) int {
+	if len(args) == 0 || args[0] == "list" {
+		items, err := profile.List()
+		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		if len(items) == 0 { fmt.Println("No workstation profiles saved yet."); return 0 }
+		for _, item := range items { fmt.Printf("  %-24s %d stack(s), %d app(s)\n", item.Name, len(item.Stacks), len(item.Applications)) }
+		return 0
+	}
+	switch args[0] {
+	case "save":
+		if len(args) < 2 {
+			fmt.Fprintln(os.Stderr, "Usage: lnxforge profile save <name> [--stacks=a,b] [--apps=id,id] [--theme=yaru|whitesur|fluent] [--shell=bash|zsh|fish] [--flutter] [--android]")
+			return 2
+		}
+		manifest := profile.Manifest{Name: args[1]}
+		for _, option := range args[2:] {
+			switch {
+			case strings.HasPrefix(option, "--stacks="): manifest.Stacks = splitCSV(strings.TrimPrefix(option, "--stacks="))
+			case strings.HasPrefix(option, "--apps="): manifest.Applications = splitCSV(strings.TrimPrefix(option, "--apps="))
+			case strings.HasPrefix(option, "--theme="): manifest.Theme = strings.TrimPrefix(option, "--theme=")
+			case strings.HasPrefix(option, "--shell="): manifest.Shell = strings.TrimPrefix(option, "--shell=")
+			case option == "--flutter": manifest.Flutter = true
+			case option == "--android": manifest.Android = true
+			default: fmt.Fprintf(os.Stderr, "Unknown profile option: %s\n", option); return 2
+			}
+		}
+		if err := profile.Save(manifest); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		fmt.Printf("Saved workstation profile %q.\n", manifest.Name)
+		return 0
+	case "show":
+		if len(args) < 2 { fmt.Fprintln(os.Stderr, "Usage: lnxforge profile show <name>"); return 2 }
+		manifest, err := profile.Load(args[1])
+		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		printJSON(manifest)
+		return 0
+	case "delete":
+		if len(args) < 2 { fmt.Fprintln(os.Stderr, "Usage: lnxforge profile delete <name>"); return 2 }
+		if !confirm("Delete profile " + args[1] + "? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := profile.Delete(args[1]); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		fmt.Println("Profile deleted.")
+		return 0
+	case "export":
+		if len(args) < 3 { fmt.Fprintln(os.Stderr, "Usage: lnxforge profile export <name> <file>"); return 2 }
+		if err := profile.Export(args[1], args[2]); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		fmt.Println("Profile exported to", args[2])
+		return 0
+	case "import":
+		if len(args) < 2 { fmt.Fprintln(os.Stderr, "Usage: lnxforge profile import <file>"); return 2 }
+		if err := profile.Import(args[1]); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		fmt.Println("Profile imported.")
+		return 0
+	case "apply":
+		if len(args) < 2 { fmt.Fprintln(os.Stderr, "Usage: lnxforge profile apply <name>"); return 2 }
+		manifest, err := profile.Load(args[1])
+		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		return applyProfile(manifest, manager, info)
+	default:
+		fmt.Fprintf(os.Stderr, "Unknown profile command %q. Use profile list|save|show|apply|delete|export|import.\n", args[0])
+		return 2
+	}
+}
+
+func applyProfile(manifest profile.Manifest, manager pkgmgr.Manager, info system.Info) int {
+	fmt.Printf("Profile: %s\n", manifest.Name)
+	fmt.Printf("Stacks: %s\n", strings.Join(manifest.Stacks, ", "))
+	fmt.Printf("Applications: %s\n", strings.Join(manifest.Applications, ", "))
+	fmt.Printf("Theme: %s · Shell preference: %s\n", valueOrUnknown(manifest.Theme), valueOrUnknown(manifest.Shell))
+	plan := pkgmgr.BuildPlan(manifest.Stacks, manager.Kind)
+	fmt.Printf("Packages: %s\n", strings.Join(plan.Packages, ", "))
+	if len(plan.Unsupported) > 0 { fmt.Printf("Unavailable on this package manager: %s\n", strings.Join(plan.Unsupported, ", ")) }
+	if !confirm("Apply this workstation profile? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+	if len(plan.Packages) > 0 {
+		if err := manager.Install(plan.Packages); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+	}
+	if len(manifest.Applications) > 0 {
+		if err := apps.Install(manifest.Applications, manager); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+	}
+	if manifest.Theme != "" {
+		if err := themes.Install(manifest.Theme, info, manager); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+	}
+	if manifest.Android {
+		if err := sdk.InstallAndroid(); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+	}
+	if manifest.Flutter {
+		if err := sdk.InstallFlutter(); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+	}
+	if manifest.Shell != "" { fmt.Printf("Shell preference %q was recorded but shell changes are not yet automated.\n", manifest.Shell) }
+	fmt.Println("Profile application completed.")
+	return 0
+}
+
+func runDebloat(args []string, manager pkgmgr.Manager) int {
+	if len(args) == 0 || args[0] == "scan" {
+		items, err := debloat.Scan(manager)
+		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		systemCount, flatpakCount := 0, 0
+		fmt.Println("LNXForge · Cleanup candidates (nothing has been removed)")
+		for _, item := range items {
+			fmt.Printf("  %-8s %-35s %s\n", item.Source, item.Name, item.Reason)
+			if item.Source == "system" { systemCount++ } else { flatpakCount++ }
+		}
+		if len(items) == 0 { fmt.Println("No cleanup candidates found.") }
+		fmt.Printf("\nSystem orphan candidates: %d · Installed Flatpak apps for manual review: %d\n", systemCount, flatpakCount)
+		fmt.Println("To remove, pass only reviewed names:")
+		fmt.Println("  lnxforge debloat remove --system=pkg1,pkg2 --flatpak=app.id")
+		return 0
+	}
+	if args[0] == "remove" {
+		var requested []debloat.Candidate
+		for _, option := range args[1:] {
+			switch {
+			case strings.HasPrefix(option, "--system="):
+				for _, name := range splitCSV(strings.TrimPrefix(option, "--system=")) { requested = append(requested, debloat.Candidate{Name: name, Source: "system"}) }
+			case strings.HasPrefix(option, "--flatpak="):
+				for _, name := range splitCSV(strings.TrimPrefix(option, "--flatpak=")) { requested = append(requested, debloat.Candidate{Name: name, Source: "flatpak"}) }
+			default: fmt.Fprintf(os.Stderr, "Unknown removal option: %s\n", option); return 2
+			}
+		}
+		if len(requested) == 0 { fmt.Fprintln(os.Stderr, "Select explicit candidates using --system= and/or --flatpak=."); return 2 }
+		current, err := debloat.Scan(manager)
+		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		allowed := make(map[string]bool)
+		for _, item := range current { allowed[item.Source+":"+item.Name] = true }
+		for _, item := range requested {
+			if !allowed[item.Source+":"+item.Name] {
+				fmt.Fprintf(os.Stderr, "%q is not a current %s cleanup candidate; run 'lnxforge debloat scan'.\n", item.Name, item.Source)
+				return 1
+			}
+			fmt.Printf("  %-8s %s\n", item.Source, item.Name)
+		}
+		fmt.Println("Selected packages/apps will be removed. Review the exact selection.")
+		if !confirm("Remove selected candidates? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := debloat.Remove(manager, requested); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		fmt.Println("Selected cleanup completed.")
+		return 0
+	}
+	fmt.Fprintln(os.Stderr, "Usage: lnxforge debloat scan | debloat remove --system=pkg1,pkg2 --flatpak=app.id")
+	return 2
+}
+
+func runSDK(args []string) int {
+	if len(args) == 0 || args[0] == "doctor" { sdk.Doctor(); return 0 }
+	switch args[0] {
+	case "flutter":
+		action := "install"
+		if len(args) > 1 { action = args[1] }
+		switch action {
+		case "install", "update":
+			fmt.Println("Flutter stable will be downloaded from Google's official release manifest, checksum-verified, and installed per-user.")
+			if !confirm("Continue? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+			if err := sdk.InstallFlutter(); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+			return 0
+		default: fmt.Fprintln(os.Stderr, "Usage: lnxforge sdk flutter install|update"); return 2
+		}
+	case "android":
+		action := "install"
+		if len(args) > 1 { action = args[1] }
+		switch action {
+		case "install":
+			fmt.Printf("Google Android CLI + Android SDK will be installed per-user.\nSDK path: %s\nAPI: %s · Build tools: %s\n", sdk.AndroidSDKPath(), sdk.AndroidAPI, sdk.AndroidBuildTools)
+			if !confirm("Continue? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+			if err := sdk.InstallAndroid(); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+			return 0
+		case "update":
+			if !confirm("Update installed Android SDK packages? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+			if err := sdk.UpdateAndroid(); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+			return 0
+		default: fmt.Fprintln(os.Stderr, "Usage: lnxforge sdk android install|update"); return 2
+		}
+	case "emulator":
+		action := "list"
+		if len(args) > 1 { action = args[1] }
+		switch action {
+		case "create":
+			profileName := "medium_phone"
+			if len(args) > 2 { profileName = args[2] }
+			if !confirm("Create Android virtual device " + profileName + "? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+			if err := sdk.CreateEmulator(profileName); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+			return 0
+		case "list":
+			if err := sdk.ListEmulators(); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+			return 0
+		case "start":
+			if len(args) < 3 { fmt.Fprintln(os.Stderr, "Usage: lnxforge sdk emulator start <device-name>"); return 2 }
+			if err := sdk.StartEmulator(args[2]); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+			return 0
+		default:
+			fmt.Fprintln(os.Stderr, "Usage: lnxforge sdk emulator create [profile]|list|start <device-name>")
+			return 2
+		}
+	default:
+		fmt.Fprintln(os.Stderr, "Usage: lnxforge sdk doctor|flutter install|android install|emulator create|list|start")
+		return 2
+	}
+}
+
+func splitCSV(value string) []string {
+	var result []string
+	for _, item := range strings.Split(value, ",") {
+		item = strings.TrimSpace(item)
+		if item != "" { result = append(result, item) }
+	}
+	return result
+}
+
+func printJSON(value any) {
+	encoder := json.NewEncoder(os.Stdout)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(value); err != nil { fmt.Fprintf(os.Stderr, "encoding output: %v\n", err) }
+}
+
 func confirm(prompt string) bool {
 	fmt.Print(prompt)
 	reader := bufio.NewReader(os.Stdin)
@@ -114,9 +444,17 @@ func confirm(prompt string) bool {
 }
 
 func check(label string, ok bool, detail string) {
-	status := "FAIL"
-	if ok { status = " OK " }
-	fmt.Printf("[%s] %-28s %s\n", status, label, detail)
+	fmt.Printf("[%s] %-28s %s\n", status(ok), label, detail)
+}
+
+func status(ok bool) string {
+	if ok { return " OK " }
+	return "FAIL"
+}
+
+func optionalMessage(err error, success, failure string) string {
+	if err == nil { return success }
+	return failure
 }
 
 func valueOrUnknown(value string) string {
