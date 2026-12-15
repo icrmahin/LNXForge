@@ -44,6 +44,23 @@ var catalog = []App{
 	{ID: "org.signal.Signal", Name: "Signal", Category: "Communication", Description: "Private messaging desktop client."},
 	{ID: "com.bitwarden.desktop", Name: "Bitwarden", Category: "Security", Description: "Password manager desktop client."},
 	{ID: "io.podman_desktop.PodmanDesktop", Name: "Podman Desktop", Category: "Development", Description: "Graphical manager for containers and Kubernetes."},
+
+	{ID: "com.valvesoftware.Steam", Name: "Steam", Category: "Gaming", Description: "PC game library and launcher. Game purchases and downloads are handled by Steam."},
+	{ID: "com.heroicgameslauncher.hgl", Name: "Heroic Games Launcher", Category: "Gaming", Description: "Launcher for Epic Games, GOG and Amazon Prime libraries."},
+	{ID: "net.lutris.Lutris", Name: "Lutris", Category: "Gaming", Description: "Game launcher and manager for native, Wine and emulated games."},
+	{ID: "org.libretro.RetroArch", Name: "RetroArch", Category: "Gaming", Description: "Multi-system emulator frontend. No game ROMs or BIOS files are included."},
+	{ID: "com.usebottles.bottles", Name: "Bottles", Category: "Gaming", Description: "Manage isolated Wine environments for Windows applications and games."},
+	{ID: "com.vysp3r.ProtonPlus", Name: "ProtonPlus", Category: "Gaming", Description: "Manage compatibility tools for Steam and other game launchers."},
+	{ID: "net.davidotek.pupgui2", Name: "ProtonUp-Qt", Category: "Gaming", Description: "Install and manage GE-Proton, Luxtorpeda and other compatibility tools."},
+	{ID: "org.DolphinEmu.dolphin-emu", Name: "Dolphin Emulator", Category: "Gaming", Description: "GameCube and Wii emulator. No game images or BIOS files are included."},
+	{ID: "net.pcsx2.PCSX2", Name: "PCSX2", Category: "Gaming", Description: "PlayStation 2 emulator. No game images or BIOS files are included."},
+	{ID: "net.rpcs3.RPCS3", Name: "RPCS3", Category: "Gaming", Description: "PlayStation 3 emulator. No game images or BIOS files are included."},
+	{ID: "io.mgba.mGBA", Name: "mGBA", Category: "Gaming", Description: "Game Boy Advance emulator. No game images are included."},
+	{ID: "org.flycast.Flycast", Name: "Flycast", Category: "Gaming", Description: "Dreamcast and arcade emulator. No game images or BIOS files are included."},
+	{ID: "com.obsproject.Studio", Name: "OBS Studio", Category: "Video", Description: "Video recording and live-streaming studio."},
+	{ID: "org.ardour.Ardour", Name: "Ardour", Category: "Audio", Description: "Digital audio workstation and multitrack recorder."},
+	{ID: "org.darktable.Darktable", Name: "darktable", Category: "Design", Description: "Photography workflow and RAW image processor."},
+	{ID: "org.audacityteam.Audacity", Name: "Audacity", Category: "Audio", Description: "Multitrack audio editor and recorder."},
 }
 
 func Catalog() []App {
