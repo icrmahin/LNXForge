@@ -25,6 +25,25 @@ fetch_to_file() {
   fi
 }
 
+# GitHub publishes a release before the release workflow finishes attaching its
+# binary assets. Retry briefly to avoid failing during that upload window.
+fetch_to_file_retry() {
+  url="$1"; destination="$2"
+  attempt=1
+  max_attempts=30
+  while [ "$attempt" -le "$max_attempts" ]; do
+    if fetch_to_file "$url" "$destination" 2>/dev/null; then
+      return 0
+    fi
+    if [ "$attempt" -lt "$max_attempts" ]; then
+      printf '  Waiting for GitHub release assets (%s/%s)...\n' "$attempt" "$max_attempts"
+      sleep 2
+    fi
+    attempt=$((attempt + 1))
+  done
+  return 1
+}
+
 fetch_text() {
   if command -v curl >/dev/null 2>&1; then
     curl -fsSL "$1"
@@ -60,8 +79,8 @@ printf '\n  LNXForge · Linux workstation manager\n'
 printf '  Version: %s\n' "$TAG"
 printf '  Architecture: linux/%s\n\n' "$ARCH"
 
-fetch_to_file "$BASE_URL/$ASSET" "$TMP_DIR/$ASSET" || fail "Could not download release asset: $ASSET"
-fetch_to_file "$BASE_URL/checksums.txt" "$TMP_DIR/checksums.txt" || fail "Could not download release checksums."
+fetch_to_file_retry "$BASE_URL/$ASSET" "$TMP_DIR/$ASSET" || fail "Could not download release asset after retries: $ASSET"
+fetch_to_file_retry "$BASE_URL/checksums.txt" "$TMP_DIR/checksums.txt" || fail "Could not download release checksums after retries."
 
 if command -v sha256sum >/dev/null 2>&1; then
   CHECKSUM_LINE="$(grep -F "  $ASSET" "$TMP_DIR/checksums.txt" | head -n 1 || true)"
