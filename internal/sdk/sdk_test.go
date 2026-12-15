@@ -56,3 +56,28 @@ func containsText(value, target string) bool {
 	}
 	return false
 }
+
+func TestFlutterArchitecture(t *testing.T) {
+	cases := map[string]string{"amd64": "x64", "arm64": "arm64"}
+	for input, want := range cases {
+		got, err := flutterArchitecture(input)
+		if err != nil { t.Fatalf("%s: %v", input, err) }
+		if got != want { t.Errorf("%s architecture = %q; want %q", input, got, want) }
+	}
+	if _, err := flutterArchitecture("386"); err == nil { t.Fatal("unsupported Flutter architecture accepted") }
+}
+
+func TestAndroidArchitecture(t *testing.T) {
+	cases := map[string][2]string{
+		"amd64": {"x86_64", "x86_64"},
+		"arm64": {"arm64", "arm64-v8a"},
+	}
+	for input, want := range cases {
+		cli, image, err := androidArchitecture(input)
+		if err != nil { t.Fatalf("%s: %v", input, err) }
+		if cli != want[0] || image != want[1] {
+			t.Errorf("%s architecture = (%q, %q); want (%q, %q)", input, cli, image, want[0], want[1])
+		}
+	}
+	if _, _, err := androidArchitecture("386"); err == nil { t.Fatal("unsupported Android architecture accepted") }
+}
