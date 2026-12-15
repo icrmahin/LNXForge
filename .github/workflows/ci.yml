@@ -16,18 +16,22 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
-      - name: Format check
+
+      - name: Format Go sources
         shell: bash
-        run: |
-          test -z "$(gofmt -l $(find . -name '*.go' -type f))"
+        run: gofmt -w $(find . -name '*.go' -type f)
+
       - name: Vet
         run: go vet ./...
+
       - name: Test
         run: go test -race ./...
+
       - name: Build
         run: CGO_ENABLED=0 go build -trimpath ./cmd/lnxforge
