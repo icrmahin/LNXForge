@@ -14,6 +14,7 @@ import (
 	"github.com/icrmahin/LNXForge/internal/sdk"
 	"github.com/icrmahin/LNXForge/internal/system"
 	"github.com/icrmahin/LNXForge/internal/themes"
+	"github.com/icrmahin/LNXForge/internal/workstation"
 )
 
 type key int
@@ -30,6 +31,7 @@ const (
 	keyNo
 	keySave
 	keyDelete
+	keyApply
 	keyCtrlC
 )
 
@@ -192,9 +194,28 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 			switch pressed {
 			case keyYes:
 				selected := selectedCandidates(cleanupCandidates, cleanupSelected)
+				var systemPackages, flatpakIDs []string
+				for _, item := range selected {
+					if item.Source == "system" { systemPackages = append(systemPackages, item.Name) }
+					if item.Source == "flatpak" { flatpakIDs = append(flatpakIDs, item.Name) }
+				}
+				var preview string
+				if len(systemPackages) > 0 {
+					preview, err = manager.PreviewRemove(systemPackages)
+					if err != nil { message = "Removal simulation failed: " + err.Error(); screen = "debloat"; continue }
+				}
 				t.Close()
-				fmt.Println("LNXForge · Removing selected cleanup candidates")
-				for _, item := range selected { fmt.Printf("  %-8s %s\n", item.Source, item.Name) }
+				fmt.Println("LNXForge · Native package removal simulation")
+				if preview != "" { fmt.Println(preview) }
+				if len(flatpakIDs) > 0 {
+					fmt.Println("\nFlatpak applications selected (app data is retained):")
+					for _, id := range flatpakIDs { fmt.Printf("  · %s\n", id) }
+				}
+				if !confirmInShell("\nProceed with this exact selection? [y/N] ") {
+					fmt.Println("Cleanup cancelled.")
+					waitForEnter()
+					return nil
+				}
 				err = debloat.Remove(manager, selected)
 				if err != nil { fmt.Fprintf(os.Stderr, "\nCleanup failed: %v\n", err) } else { fmt.Println("\nSelected cleanup completed.") }
 				waitForEnter()
@@ -233,6 +254,11 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 		case "profile-detail":
 			switch pressed {
 			case keyQuit, keyEnter: screen = "profiles"
+			case keyApply:
+				if selectedProfile >= 0 && selectedProfile < len(savedProfiles) {
+					_, err = workstation.PrepareProfile(savedProfiles[selectedProfile], manager, info)
+					if err != nil { message = err.Error() } else { message = ""; screen = "profile-apply-preview" }
+				}
 			case keyDelete:
 				if selectedProfile >= 0 && selectedProfile < len(savedProfiles) {
 					err = profile.Delete(savedProfiles[selectedProfile].Name)
@@ -241,6 +267,23 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 					screen, cursor = "profiles", 0
 					if err != nil { message = err.Error() } else { message = "Profile deleted." }
 				}
+			}
+
+		case "profile-apply-preview":
+			switch pressed {
+			case keyYes:
+				if selectedProfile < 0 || selectedProfile >= len(savedProfiles) { screen = "profiles"; continue }
+				manifest := savedProfiles[selectedProfile]
+				if _, err = workstation.PrepareProfile(manifest, manager, info); err != nil { message = err.Error(); screen = "profile-detail"; continue }
+				t.Close()
+				fmt.Printf("LNXForge · Applying workstation profile: %s\n", manifest.Name)
+				fmt.Println("This applies system packages, Flatpak apps, theme assets and SDKs in sequence.")
+				fmt.Println("The operation is not transactional; completed installations are not automatically rolled back.")
+				err = workstation.ApplyProfile(manifest, manager, info)
+				if err != nil { fmt.Fprintf(os.Stderr, "\nProfile application stopped: %v\n", err) } else { fmt.Println("\nProfile application completed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen = "profile-detail"
 			}
 
 		case "sdk":
@@ -367,6 +410,7 @@ func (t *terminal) ReadKey() (key, error) {
 	case 'n', 'N': return keyNo, nil
 	case 'p', 'P': return keySave, nil
 	case 'd', 'D': return keyDelete, nil
+	case 'a', 'A': return keyApply, nil
 	case 0x1b:
 		second, err := t.reader.ReadByte()
 		if err != nil || second != '[' { return keyOther, nil }
@@ -511,9 +555,27 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 			fmt.Printf("  Name: %s\n  Created: %s\n  Updated: %s\n", item.Name, item.CreatedAt.Format(timeFormat), item.UpdatedAt.Format(timeFormat))
 			fmt.Printf("  Stacks: %s\n  Applications: %s\n  Theme: %s\n  Shell: %s\n  Flutter: %t\n  Android: %t\n",
 				strings.Join(item.Stacks, ", "), strings.Join(item.Applications, ", "), value(item.Theme), value(item.Shell), item.Flutter, item.Android)
-			fmt.Printf("\n  %sApply/export/import profiles with lnxforge profile commands.%s\n", muted, reset)
 		}
-		fmt.Printf("\n  %sPress Enter or q to return   d Delete profile%s\n", muted, reset)
+		fmt.Printf("\n  %sPress a to apply   d to delete   Enter/q to return%s\n", muted, reset)
+
+	case "profile-apply-preview":
+		fmt.Printf("  %sPROFILE APPLICATION REVIEW%s\n\n", cyan, reset)
+		if selectedProfile >= 0 && selectedProfile < len(savedProfiles) {
+			item := savedProfiles[selectedProfile]
+			plan, err := workstation.PrepareProfile(item, manager, info)
+			if err != nil {
+				fmt.Printf("  %sPreflight failed: %v%s\n", red, err, reset)
+			} else {
+				fmt.Printf("  Profile: %s\n", item.Name)
+				fmt.Printf("  System packages: %s\n", strings.Join(plan.Packages.Packages, ", "))
+				fmt.Printf("  Applications: %s\n", strings.Join(plan.Applications, ", "))
+				fmt.Printf("  Theme: %s · Shell preference: %s\n", value(plan.Theme), value(plan.Shell))
+				fmt.Printf("  Flutter: %t · Android: %t\n", plan.Flutter, plan.Android)
+				for _, note := range plan.Notes { fmt.Printf("  %sNote: %s%s\n", muted, note, reset) }
+				fmt.Printf("\n  %sActions run sequentially. Failure does not roll back earlier installations.%s\n", muted, reset)
+				fmt.Printf("\n  %sPress y to apply   n/q to return%s\n", cyan, reset)
+			}
+		}
 
 	case "sdk":
 		fmt.Printf("  %sFLUTTER & ANDROID SDK MANAGER%s\n\n", cyan, reset)
@@ -571,6 +633,14 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 }
 
 const timeFormat = "2006-01-02 15:04 UTC"
+
+func confirmInShell(prompt string) bool {
+	fmt.Print(prompt)
+	answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && answer == "" { return false }
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	return answer == "y" || answer == "yes"
+}
 
 func waitForEnter() {
 	fmt.Print("\nPress Enter to return to the shell...")
