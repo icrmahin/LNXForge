@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"strconv"
 
 	"github.com/icrmahin/LNXForge/internal/apps"
 	"github.com/icrmahin/LNXForge/internal/debloat"
@@ -16,6 +17,7 @@ import (
 	"github.com/icrmahin/LNXForge/internal/system"
 	"github.com/icrmahin/LNXForge/internal/themes"
 	"github.com/icrmahin/LNXForge/internal/toolbox"
+	"github.com/icrmahin/LNXForge/internal/tasks"
 	"github.com/icrmahin/LNXForge/internal/workstation"
 )
 
@@ -36,16 +38,28 @@ const (
 	keyApply
 	keyCtrlC
 	keySelectAll
+	keySearch
+	keyCategoryPrev
+	keyCategoryNext
 )
 
 type terminal struct {
 	state  string
 	reader *bufio.Reader
 	active bool
+	sizeBypass bool
+}
+
+type Options struct {
+	SizeBypass bool
 }
 
 func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen string) error {
-	t, err := newTerminal()
+	return RunWithOptions(version, info, manager, initialScreen, Options{})
+}
+
+func RunWithOptions(version string, info system.Info, manager pkgmgr.Manager, initialScreen string, options Options) error {
+	t, err := newTerminalWithOptions(options)
 	if err != nil {
 		return fmt.Errorf("interactive mode needs a real terminal and the stty utility: %w", err)
 	}
@@ -68,16 +82,21 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 	savedProfiles := []profile.Manifest{}
 	selectedProfile := -1
 	toolboxAction := ""
+	taskCatalog := tasks.Catalog(manager.Kind, info)
+	taskSelected := make(map[string]bool)
+	taskCategory := "All"
+	taskQuery := ""
+	var taskPlan tasks.Plan
 
 	for {
-		t.render(screen, version, info, manager, cursor, profiles, stackSelected, appCatalog, appSelected, themeCatalog, themeSelected, cleanupCandidates, cleanupSelected, savedProfiles, selectedProfile, toolboxAction, message)
+		t.render(screen, version, info, manager, cursor, profiles, stackSelected, appCatalog, appSelected, themeCatalog, themeSelected, cleanupCandidates, cleanupSelected, savedProfiles, selectedProfile, toolboxAction, taskCatalog, taskSelected, taskCategory, taskQuery, taskPlan, message)
 		pressed, readErr := t.ReadKey()
 		if readErr != nil { return readErr }
 		if pressed == keyCtrlC { return nil }
 
 		switch screen {
 		case "home":
-			const items = 12
+			const items = 13
 			switch pressed {
 			case keyUp: cursor = (cursor - 1 + items) % items
 			case keyDown: cursor = (cursor + 1) % items
@@ -87,23 +106,92 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 				switch cursor {
 				case 0: screen, cursor = "setup", 0
 				case 1: screen, cursor = "apps", 0
-				case 2: screen, cursor = "desktop", 0
-				case 3:
+				case 2: screen, cursor = "tasks", 0
+				case 3: screen, cursor = "desktop", 0
+				case 4:
 					cleanupCandidates, err = debloat.Scan(manager)
 					if err != nil { message = err.Error(); cleanupCandidates = nil }
 					cleanupSelected = make([]bool, len(cleanupCandidates))
 					screen, cursor = "debloat", 0
-				case 4: screen, cursor = "toolbox", 0
-				case 5:
+				case 5: screen, cursor = "toolbox", 0
+				case 6:
 					savedProfiles, _ = profile.List()
 					screen, cursor, selectedProfile = "profiles", 0, -1
-				case 6: screen, cursor = "sdk", 0
-				case 7: screen = "system"
-				case 8: screen = "doctor"
-				case 9: screen = "update"
-				case 10: screen = "about"
-				case 11: return nil
+				case 7: screen, cursor = "sdk", 0
+				case 8: screen = "system"
+				case 9: screen = "doctor"
+				case 10: screen = "update"
+				case 11: screen = "about"
+				case 12: return nil
 				}
+			}
+
+
+		case "tasks":
+			visibleTasks := filterTasks(taskCatalog, taskCategory, taskQuery)
+			switch pressed {
+			case keyUp:
+				if len(visibleTasks) > 0 { cursor = (cursor - 1 + len(visibleTasks)) % len(visibleTasks) }
+			case keyDown:
+				if len(visibleTasks) > 0 { cursor = (cursor + 1) % len(visibleTasks) }
+			case keySpace, keyEnter:
+				if cursor < len(visibleTasks) {
+					item := visibleTasks[cursor]
+					if taskSelected[item.ID] {
+						delete(taskSelected, item.ID)
+					} else if !item.MultiSelect {
+						for id := range taskSelected { delete(taskSelected, id) }
+						taskSelected[item.ID] = true
+					} else {
+						for id := range taskSelected {
+							selected, ok := tasks.Find(taskCatalog, id)
+							if ok && !selected.MultiSelect { delete(taskSelected, id) }
+						}
+						taskSelected[item.ID] = true
+					}
+				}
+			case keySelectAll:
+				allSelected := len(visibleTasks) > 0
+				for _, item := range visibleTasks {
+					if item.MultiSelect && !taskSelected[item.ID] { allSelected = false }
+				}
+				for _, item := range visibleTasks {
+					if item.MultiSelect {
+						if allSelected { delete(taskSelected, item.ID) } else { taskSelected[item.ID] = true }
+					} else if !allSelected {
+						delete(taskSelected, item.ID)
+					}
+				}
+			case keySearch:
+				query, lineErr := t.ReadLine("Search task name/description (empty clears): ")
+				if lineErr != nil { message = lineErr.Error() } else { taskQuery = strings.TrimSpace(query) }
+				cursor = 0
+			case keyCategoryPrev, keyCategoryNext:
+				categories := []string{"All", "Applications Setup", "Gaming", "Security", "System Setup", "Utilities"}
+				current := 0
+				for index, category := range categories { if category == taskCategory { current = index; break } }
+				if pressed == keyCategoryPrev { current = (current - 1 + len(categories)) % len(categories) } else { current = (current + 1) % len(categories) }
+				taskCategory = categories[current]
+				cursor = 0
+			case keyInstall:
+				var selectedIDs []string
+				for id, selected := range taskSelected { if selected { selectedIDs = append(selectedIDs, id) } }
+				taskPlan, err = tasks.BuildPlan(taskCatalog, selectedIDs, manager.Kind)
+				if err != nil { message = err.Error() } else { message = ""; screen = "tasks-preview" }
+			case keyQuit: screen, cursor, message = "home", 0, ""
+			}
+
+		case "tasks-preview":
+			switch pressed {
+			case keyYes:
+				t.Close()
+				fmt.Print(tasks.Preview(taskPlan, manager))
+				fmt.Println("\nExecuting selected tasks. Completed changes are not automatically rolled back.")
+				err = tasks.Execute(taskPlan, manager, info)
+				if err != nil { fmt.Fprintf(os.Stderr, "\nTask execution failed: %v\n", err) } else { fmt.Println("\nTask execution completed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen = "tasks"
 			}
 
 		case "setup":
@@ -350,7 +438,40 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 			}
 
 
-		case "desktop":
+	
+	case "tasks":
+		visibleTasks := filterTasks(taskCatalog, taskCategory, taskQuery)
+		fmt.Printf("  %sUNIFIED TASK CATALOG%s\n\n", cyan, reset)
+		fmt.Printf("  Category: %s  ·  Search: %s  ·  Selected: %d\n", taskCategory, value(taskQuery), len(taskSelected))
+		fmt.Printf("  %sCategories: [ / ] cycle   / search   l select all visible   s preview selection%s\n\n", muted, reset)
+		limit := 16
+		start := 0
+		if cursor >= limit { start = cursor - limit + 1 }
+		end := min(len(visibleTasks), start+limit)
+		for index := start; index < end; index++ {
+			item := visibleTasks[index]
+			pointer, mark, color := "  ", "[ ]", white
+			if index == cursor { pointer = cyan + "❯ " + reset }
+			if taskSelected[item.ID] { mark, color = "[✓]", green }
+			flags := ""
+			if item.Flags != "" { flags = " · " + item.Flags }
+			fmt.Printf("  %s%s %s%-34s%s %s%s%s\n", pointer, mark, color, item.Name, reset, muted, item.Category+flags, reset)
+		}
+		if len(visibleTasks) == 0 { fmt.Printf("  %sNo matching tasks. Press / to change search.%s\n", muted, reset) }
+		fmt.Printf("\n  %sShowing %d-%d of %d tasks%s\n", muted, start+1, end, len(visibleTasks), reset)
+		if len(visibleTasks) > 0 && cursor < len(visibleTasks) {
+			item := visibleTasks[cursor]
+			fmt.Printf("\n  %s%s%s\n  %s\n", white, item.Name, reset, item.Description)
+			fmt.Printf("  %sID: %s · Multi-select: %t · Automation safe: %t%s\n", muted, item.ID, item.MultiSelect, item.AutomationSafe, reset)
+		}
+		fmt.Printf("\n  %s↑/↓ Move   Space/Enter Select   [/] Category   / Search   l Select all   s Preview   q Back%s\n", muted, reset)
+
+	case "tasks-preview":
+		fmt.Printf("  %sTASK EXECUTION REVIEW%s\n\n", cyan, reset)
+		fmt.Print(tasks.Preview(taskPlan, manager))
+		fmt.Printf("\n  %sPress y to execute   n/q to return%s\n", cyan, reset)
+
+	case "desktop":
 			switch pressed {
 			case keyUp: cursor = (cursor - 1 + 2) % 2
 			case keyDown: cursor = (cursor + 1) % 2
@@ -443,10 +564,24 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 }
 
 func newTerminal() (*terminal, error) {
+	return newTerminalWithOptions(Options{})
+}
+
+func newTerminalWithOptions(options Options) (*terminal, error) {
 	info, err := os.Stdin.Stat()
 	if err != nil || info.Mode()&os.ModeCharDevice == 0 { return nil, fmt.Errorf("stdin is not an interactive terminal") }
 	stty, err := exec.LookPath("stty")
 	if err != nil { return nil, fmt.Errorf("stty was not found") }
+	if !options.SizeBypass {
+		sizeBytes, sizeErr := exec.Command(stty, "size").Output()
+		if sizeErr != nil { return nil, fmt.Errorf("could not read terminal size (use --size-bypass to override): %w", sizeErr) }
+		dimensions := strings.Fields(string(sizeBytes))
+		if len(dimensions) != 2 { return nil, fmt.Errorf("could not parse terminal size; use --size-bypass to override") }
+		rows, rowErr := strconv.Atoi(dimensions[0])
+		columns, colErr := strconv.Atoi(dimensions[1])
+		if rowErr != nil || colErr != nil { return nil, fmt.Errorf("could not parse terminal size; use --size-bypass to override") }
+		if rows < 24 || columns < 80 { return nil, fmt.Errorf("terminal is %dx%d; LNXForge needs at least 80x24 (use --size-bypass to override)", columns, rows) }
+	}
 	stateCommand := exec.Command(stty, "-g")
 	stateCommand.Stdin = os.Stdin
 	stateBytes, err := stateCommand.Output()
@@ -455,7 +590,7 @@ func newTerminal() (*terminal, error) {
 	rawCommand := exec.Command(stty, "raw", "-echo", "opost", "onlcr")
 	rawCommand.Stdin = os.Stdin
 	if err := rawCommand.Run(); err != nil { return nil, fmt.Errorf("could not enable interactive terminal mode: %w", err) }
-	t := &terminal{state: state, reader: bufio.NewReader(os.Stdin), active: true}
+	t := &terminal{state: state, reader: bufio.NewReader(os.Stdin), active: true, sizeBypass: options.SizeBypass}
 	fmt.Print("\x1b[?1049h\x1b[?25l")
 	return t, nil
 }
@@ -474,7 +609,7 @@ func (t *terminal) ReadLine(prompt string) (string, error) {
 	fmt.Print(prompt)
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && line == "" { return "", err }
-	fresh, terminalErr := newTerminal()
+	fresh, terminalErr := newTerminalWithOptions(Options{SizeBypass: t.sizeBypass})
 	if terminalErr != nil { return strings.TrimSpace(line), terminalErr }
 	*t = *fresh
 	return strings.TrimSpace(line), nil
@@ -495,6 +630,9 @@ func (t *terminal) ReadKey() (key, error) {
 	case 'd', 'D': return keyDelete, nil
 	case 'a', 'A': return keyApply, nil
 	case 'l', 'L': return keySelectAll, nil
+	case '/': return keySearch, nil
+	case '[': return keyCategoryPrev, nil
+	case ']': return keyCategoryNext, nil
 	case 0x1b:
 		second, err := t.reader.ReadByte()
 		if err != nil || second != '[' { return keyOther, nil }
@@ -508,7 +646,7 @@ func (t *terminal) ReadKey() (key, error) {
 	return keyOther, nil
 }
 
-func (t *terminal) render(screen, version string, info system.Info, manager pkgmgr.Manager, cursor int, profiles []pkgmgr.Profile, stackSelected []bool, appCatalog []apps.App, appSelected []bool, themeCatalog []themes.Theme, themeSelected string, cleanupCandidates []debloat.Candidate, cleanupSelected []bool, savedProfiles []profile.Manifest, selectedProfile int, toolboxAction string, message string) {
+func (t *terminal) render(screen, version string, info system.Info, manager pkgmgr.Manager, cursor int, profiles []pkgmgr.Profile, stackSelected []bool, appCatalog []apps.App, appSelected []bool, themeCatalog []themes.Theme, themeSelected string, cleanupCandidates []debloat.Candidate, cleanupSelected []bool, savedProfiles []profile.Manifest, selectedProfile int, toolboxAction string, taskCatalog []tasks.Task, taskSelected map[string]bool, taskCategory string, taskQuery string, taskPlan tasks.Plan, message string) {
 	fmt.Print("\x1b[2J\x1b[H")
 	cyan := "\x1b[38;2;95;210;222m"
 	muted := "\x1b[38;2;139;151;160m"
@@ -526,7 +664,7 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 	switch screen {
 	case "home":
 		fmt.Printf("  %sCONTROL CENTER%s\n\n", cyan, reset)
-		items := []string{"Guided developer setup", "Software catalog", "Desktop customization", "Software debloater", "Workstation toolbox", "Workstation profiles", "Flutter / Android SDKs", "System overview", "Run diagnostics", "Update system packages", "About LNXForge", "Exit"}
+		items := []string{"Guided developer setup", "Software catalog", "Unified task catalog (5 categories)", "Desktop customization", "Software debloater", "Workstation toolbox", "Workstation profiles", "Flutter / Android SDKs", "System overview", "Run diagnostics", "Update system packages", "About LNXForge", "Exit"}
 		for index, item := range items {
 			if index == cursor { fmt.Printf("  %s❯  %-64s%s\n", cyan, item, reset) } else { fmt.Printf("     %s\n", item) }
 		}
@@ -760,6 +898,17 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 		fmt.Printf("\n  %shttps://github.com/icrmahin/LNXForge%s\n", cyan, reset)
 		fmt.Printf("\n  %sPress Enter or q to return%s\n", muted, reset)
 	}
+}
+
+
+func filterTasks(items []tasks.Task, category, query string) []tasks.Task {
+	filtered := tasks.Search(items, query)
+	if category == "" || category == "All" { return filtered }
+	var result []tasks.Task
+	for _, item := range filtered {
+		if item.Category == category { result = append(result, item) }
+	}
+	return result
 }
 
 const timeFormat = "2006-01-02 15:04 UTC"
