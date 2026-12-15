@@ -46,3 +46,16 @@ func TestSaveRejectsUnsafeNames(t *testing.T) {
 		if err := Save(Manifest{Name: name}); err == nil { t.Errorf("Save accepted unsafe name %q", name) }
 	}
 }
+
+func TestImportDoesNotOverwriteExistingProfile(t *testing.T) {
+	configRoot := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", configRoot)
+	if err := Save(Manifest{Name: "existing", Stacks: []string{"javascript"}}); err != nil { t.Fatal(err) }
+	source := filepath.Join(t.TempDir(), "import.json")
+	data := []byte(`{"schema_version":1,"name":"existing","stacks":["python"]}`)
+	if err := os.WriteFile(source, data, 0o600); err != nil { t.Fatal(err) }
+	if err := Import(source); err == nil { t.Fatal("Import overwrote an existing profile") }
+	loaded, err := Load("existing")
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(loaded.Stacks, []string{"javascript"}) { t.Fatalf("existing profile was modified: %#v", loaded.Stacks) }
+}
