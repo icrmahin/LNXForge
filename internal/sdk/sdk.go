@@ -192,16 +192,16 @@ func InstallAndroid() error {
 		"cmdline-tools/latest",
 		"system-images/android-" + AndroidAPI + "/google_apis/" + systemImageArch,
 	}
-	args := []string{"--sdk=" + sdkDir, "--no-metrics", "sdk", "install"}
+	args := []string{"--sdk=" + sdkDir, "sdk", "install"}
 	args = append(args, packages...)
 	command := exec.Command(android, args...)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := command.Run(); err != nil { return fmt.Errorf("installing Android SDK packages: %w", err) }
 
-	listCommand := exec.Command(android, "--sdk="+sdkDir, "--no-metrics", "emulator", "list")
+	listCommand := exec.Command(android, "--sdk="+sdkDir, "emulator", "list")
 	listOutput, _ := listCommand.CombinedOutput()
 	if !strings.Contains(strings.ToLower(string(listOutput)), "medium_phone") {
-		create := exec.Command(android, "--sdk="+sdkDir, "--no-metrics", "emulator", "create", "medium_phone")
+		create := exec.Command(android, "--sdk="+sdkDir, "emulator", "create", "medium_phone")
 		create.Stdin, create.Stdout, create.Stderr = os.Stdin, os.Stdout, os.Stderr
 		if err := create.Run(); err != nil { return fmt.Errorf("creating medium_phone Android emulator: %w", err) }
 	}
@@ -213,7 +213,7 @@ func InstallAndroid() error {
 func UpdateAndroid() error {
 	android, err := findAndroid()
 	if err != nil { return errors.New("Google Android CLI is not installed; run lnxforge sdk android install") }
-	command := exec.Command(android, "--sdk="+AndroidSDKPath(), "--no-metrics", "sdk", "update")
+	command := exec.Command(android, "--sdk="+AndroidSDKPath(), "sdk", "update")
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := command.Run(); err != nil { return fmt.Errorf("updating Android SDK packages: %w", err) }
 	return nil
@@ -223,7 +223,7 @@ func CreateEmulator(profile string) error {
 	android, err := findAndroid()
 	if err != nil { return errors.New("Google Android CLI is not installed; run lnxforge sdk android install") }
 	if strings.TrimSpace(profile) == "" { profile = "medium_phone" }
-	command := exec.Command(android, "--sdk="+AndroidSDKPath(), "--no-metrics", "emulator", "create", profile)
+	command := exec.Command(android, "--sdk="+AndroidSDKPath(), "emulator", "create", profile)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := command.Run(); err != nil { return fmt.Errorf("creating Android emulator %q: %w", profile, err) }
 	return nil
@@ -232,7 +232,7 @@ func CreateEmulator(profile string) error {
 func ListEmulators() error {
 	android, err := findAndroid()
 	if err != nil { return errors.New("Google Android CLI is not installed") }
-	command := exec.Command(android, "--sdk="+AndroidSDKPath(), "--no-metrics", "emulator", "list")
+	command := exec.Command(android, "--sdk="+AndroidSDKPath(), "emulator", "list")
 	command.Stdout, command.Stderr = os.Stdout, os.Stderr
 	return command.Run()
 }
@@ -241,7 +241,7 @@ func StartEmulator(name string) error {
 	if strings.TrimSpace(name) == "" { return errors.New("provide an emulator name; use 'lnxforge sdk emulator list' first") }
 	android, err := findAndroid()
 	if err != nil { return errors.New("Google Android CLI is not installed") }
-	command := exec.Command(android, "--sdk="+AndroidSDKPath(), "--no-metrics", "emulator", "start", name)
+	command := exec.Command(android, "--sdk="+AndroidSDKPath(), "emulator", "start", name)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return command.Run()
 }
