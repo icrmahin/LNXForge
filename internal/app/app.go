@@ -2,13 +2,17 @@ package app
 
 import (
 	"bufio"
+	"errors"
+	"os"
+	"path/filepath"
 	"encoding/json"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 
 	"github.com/icrmahin/LNXForge/internal/apps"
+	"github.com/icrmahin/LNXForge/internal/config"
+	"github.com/icrmahin/LNXForge/internal/tasks"
 	"github.com/icrmahin/LNXForge/internal/debloat"
 	"github.com/icrmahin/LNXForge/internal/pkgmgr"
 	"github.com/icrmahin/LNXForge/internal/profile"
@@ -21,17 +25,46 @@ import (
 )
 
 func Run(version string, args []string) int {
+	options, remaining, err := parseGlobalOptions(args)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "LNXForge: %v\n", err)
+		return 2
+	}
+
 	info := system.Detect()
 	manager := pkgmgr.New(info.PackageManager, info.PackageManagerPath)
-	if len(args) == 0 {
-		if err := tui.Run(version, info, manager, "home"); err != nil {
+
+	if options.configPath != "" {
+		raw, readErr := os.ReadFile(options.configPath)
+		if readErr != nil {
+			fmt.Fprintf(os.Stderr, "LNXForge: reading config %s: %v\n", options.configPath, readErr)
+			return 1
+		}
+		parsed, parseErr := config.Parse(string(raw))
+		if parseErr != nil {
+			fmt.Fprintf(os.Stderr, "LNXForge: parsing config: %v\n", parseErr)
+			return 1
+		}
+		options.skipConfirmation = options.skipConfirmation || parsed.SkipConfirmation
+		options.sizeBypass = options.sizeBypass || parsed.SizeBypass
+		if len(parsed.AutoExecute) > 0 {
+			if err := runConfiguredTasks(parsed.AutoExecute, options.skipConfirmation, manager, info); err != nil {
+				fmt.Fprintf(os.Stderr, "LNXForge: configured tasks stopped: %v\n", err)
+				return 1
+			}
+		}
+	}
+
+	if len(remaining) == 0 {
+		if err := tui.RunWithOptions(version, info, manager, "home", tui.Options{SizeBypass: options.sizeBypass}); err != nil {
 			fmt.Fprintf(os.Stderr, "LNXForge: %v\n\n", err)
 			printHelp()
 			return 1
 		}
 		return 0
 	}
-	switch args[0] {
+
+	switch remaining[0] {
 	case "help", "--help", "-h":
 		printHelp()
 		return 0
@@ -45,7 +78,7 @@ func Run(version string, args []string) int {
 		printDoctor(info, manager)
 		return 0
 	case "setup":
-		if err := tui.Run(version, info, manager, "setup"); err != nil {
+		if err := tui.RunWithOptions(version, info, manager, "setup", tui.Options{SizeBypass: options.sizeBypass}); err != nil {
 			fmt.Fprintf(os.Stderr, "LNXForge: %v\n", err)
 			return 1
 		}
@@ -53,30 +86,161 @@ func Run(version string, args []string) int {
 	case "update", "upgrade":
 		return runUpdate(manager)
 	case "uninstall", "delete":
-		return runUninstall(args[1:])
+		return runUninstall(remaining[1:])
 	case "apps", "software":
-		return runApps(args[1:], manager)
+		return runApps(remaining[1:], manager)
 	case "themes", "theme":
-		return runThemes(args[1:], info, manager)
+		return runThemes(remaining[1:], info, manager)
 	case "profile", "profiles":
-		return runProfiles(args[1:], manager, info)
+		return runProfiles(remaining[1:], manager, info)
 	case "debloat", "cleanup":
-		return runDebloat(args[1:], manager)
+		return runDebloat(remaining[1:], manager)
 	case "sdk":
-		return runSDK(args[1:])
+		return runSDK(remaining[1:])
 	case "vm", "virtualization":
-		return runVM(args[1:], manager)
+		return runVM(remaining[1:], manager)
 	case "security":
-		return runSecurity(args[1:], manager)
+		return runSecurity(remaining[1:], manager)
 	case "hardware":
-		return runHardware(args[1:], manager)
+		return runHardware(remaining[1:], manager)
 	case "desktop":
-		return runDesktop(args[1:], info, manager)
+		return runDesktop(remaining[1:], info, manager)
 	case "devtools":
-		return runDevtools(args[1:], manager)
+		return runDevtools(remaining[1:], manager)
+	case "tasks":
+		return runTasks(remaining[1:], options.skipConfirmation, manager, info)
 	default:
-		fmt.Fprintf(os.Stderr, "Unknown command: %s\n\n", args[0])
+		fmt.Fprintf(os.Stderr, "Unknown command: %s\n\n", remaining[0])
 		printHelp()
+		return 2
+	}
+}
+
+type globalOptions struct {
+	configPath       string
+	skipConfirmation bool
+	sizeBypass       bool
+}
+
+func parseGlobalOptions(args []string) (globalOptions, []string, error) {
+	var options globalOptions
+	var remaining []string
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		switch {
+		case arg == "--skip-confirmation" || arg == "-y":
+			options.skipConfirmation = true
+		case arg == "--size-bypass" || arg == "-s":
+			options.sizeBypass = true
+		case arg == "--config" || arg == "-c":
+			if index+1 >= len(args) {
+				return options, nil, errors.New("--config requires a file path")
+			}
+			index++
+			options.configPath = args[index]
+		case strings.HasPrefix(arg, "--config="):
+			options.configPath = strings.TrimPrefix(arg, "--config=")
+			if options.configPath == "" {
+				return options, nil, errors.New("--config requires a file path")
+			}
+		default:
+			remaining = append(remaining, arg)
+		}
+	}
+	return options, remaining, nil
+}
+
+func runConfiguredTasks(names []string, skipConfirmation bool, manager pkgmgr.Manager, info system.Info) error {
+	catalog := tasks.Catalog(manager.Kind, info)
+	var selected []string
+	for _, name := range names {
+		item, ok := tasks.Find(catalog, name)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "LNXForge: config task %q was not found and was skipped\n", name)
+			continue
+		}
+		selected = append(selected, item.ID)
+	}
+	if len(selected) == 0 {
+		return errors.New("auto_execute contained no known task names")
+	}
+	plan, err := tasks.BuildPlan(catalog, selected, manager.Kind)
+	if err != nil {
+		return err
+	}
+	if skipConfirmation {
+		if err := tasks.ValidateAutomation(plan); err != nil {
+			return err
+		}
+	} else {
+		fmt.Print(tasks.Preview(plan, manager))
+		if !confirm("Execute the configured task selection? [y/N] ") {
+			fmt.Println("Cancelled.")
+			return nil
+		}
+	}
+	return tasks.Execute(plan, manager, info)
+}
+
+func runTasks(args []string, skipConfirmation bool, manager pkgmgr.Manager, info system.Info) int {
+	catalog := tasks.Catalog(manager.Kind, info)
+	if len(args) == 0 || args[0] == "list" {
+		categoryFilter := ""
+		if len(args) > 1 {
+			categoryFilter = strings.ToLower(strings.Join(args[1:], " "))
+		}
+		for _, item := range catalog {
+			if categoryFilter != "" && !strings.Contains(strings.ToLower(item.Category), categoryFilter) {
+				continue
+			}
+			fmt.Printf("%-18s %-18s %s\n", item.ID, item.Category, item.Name)
+		}
+		fmt.Printf("\nTotal tasks: %d\n", len(catalog))
+		return 0
+	}
+	switch args[0] {
+	case "search":
+		if len(args) < 2 {
+			fmt.Fprintln(os.Stderr, "Usage: lnx tasks search <query>")
+			return 2
+		}
+		matches := tasks.Search(catalog, strings.Join(args[1:], " "))
+		for _, item := range matches {
+			fmt.Printf("%-18s %-18s %s\n  %s\n", item.ID, item.Category, item.Name, item.Description)
+		}
+		fmt.Printf("\nMatches: %d\n", len(matches))
+		return 0
+	case "preview", "run":
+		if len(args) < 2 {
+			fmt.Fprintf(os.Stderr, "Usage: lnx tasks %s <task-id> [task-id ...]\n", args[0])
+			return 2
+		}
+		plan, err := tasks.BuildPlan(catalog, args[1:], manager.Kind)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "LNXForge: %v\n", err)
+			return 2
+		}
+		fmt.Print(tasks.Preview(plan, manager))
+		if args[0] == "preview" {
+			return 0
+		}
+		if skipConfirmation {
+			if err := tasks.ValidateAutomation(plan); err != nil {
+				fmt.Fprintf(os.Stderr, "LNXForge: %v\n", err)
+				return 2
+			}
+		} else if !confirm("Run these tasks? [y/N] ") {
+			fmt.Println("Cancelled.")
+			return 0
+		}
+		if err := tasks.Execute(plan, manager, info); err != nil {
+			fmt.Fprintf(os.Stderr, "LNXForge: task execution failed: %v\n", err)
+			return 1
+		}
+		fmt.Println("Task execution completed.")
+		return 0
+	default:
+		fmt.Fprintln(os.Stderr, "Usage: lnx tasks list|search <query>|preview <ID...>|run <ID...>")
 		return 2
 	}
 }
@@ -128,10 +292,17 @@ Usage:
   lnxforge devtools list           List developer utilities
   lnxforge devtools install NAME   Install pnpm, Bun, OpenCode CLI/Desktop, Hex, Helix or GitHub CLI
   lnxforge devtools install-all    Install the complete developer utility set
+  lnxforge tasks list              List the unified five-category task catalog
+  lnxforge tasks search <QUERY>    Search task names and descriptions
+  lnxforge tasks preview <ID...>   Preview a task plan
+  lnxforge tasks run <ID...>       Run reviewed task IDs
+  lnxforge --config <FILE>         Run configured tasks, then open the TUI
+  --skip-confirmation / -y         Skip confirmation only for automation-safe tasks
+  --size-bypass / -s               Bypass the minimum terminal-size check
   lnxforge version                 Print version
   lnxforge help                    Show this help
 
-Package-manager adapters: APT, DNF, Pacman and Zypper.
+Package-manager adapters: APT, DNF, Pacman, Zypper, Alpine APK, Void XBPS and Solus eopkg.
 Desktop customization is capability-gated; package and SDK management work independently
 from GNOME or any particular shell.`)
 }
