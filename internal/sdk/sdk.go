@@ -281,7 +281,7 @@ func configureAndroidRC(sdkDir string) error {
 	home, err := os.UserHomeDir()
 	if err != nil { return err }
 	path := filepath.Join(home, ".androidrc")
-	content := "--sdk=" + sdkDir + "\n"
+	content := "--sdk=" + sdkDir + "\n--no-metrics\n"
 	return writeFileAtomic(path, []byte(content), 0o600)
 }
 
