@@ -63,3 +63,20 @@ func TestInstallRunsAPTWithExpectedArguments(t *testing.T) {
 	if !strings.Contains(got, "update\n") { t.Fatalf("expected apt metadata refresh, calls: %q", got) }
 	if !strings.Contains(got, "install -y --no-install-recommends curl git\n") { t.Fatalf("expected package install invocation, calls: %q", got) }
 }
+
+func TestRemovePreviewArgs(t *testing.T) {
+	cases := map[string][]string{
+		"apt": {"-s", "remove", "--", "old-tool"},
+		"dnf": {"remove", "--assumeno", "--setopt=clean_requirements_on_remove=False", "old-tool"},
+		"pacman": {"-R", "--print", "old-tool"},
+		"zypper": {"--non-interactive", "remove", "--dry-run", "old-tool"},
+	}
+	for manager, want := range cases {
+		got, err := New(manager, "/usr/bin/manager").removePreviewArgs([]string{"old-tool"})
+		if err != nil { t.Fatalf("%s preview args error: %v", manager, err) }
+		if !reflect.DeepEqual(got, want) { t.Errorf("%s preview args = %#v; want %#v", manager, got, want) }
+	}
+	if _, err := New("unsupported", "/usr/bin/manager").removePreviewArgs([]string{"old-tool"}); err == nil {
+		t.Fatal("unsupported package manager was accepted")
+	}
+}
