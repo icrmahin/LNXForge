@@ -7,8 +7,13 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/icrmahin/LNXForge/internal/apps"
+	"github.com/icrmahin/LNXForge/internal/debloat"
 	"github.com/icrmahin/LNXForge/internal/pkgmgr"
+	"github.com/icrmahin/LNXForge/internal/profile"
+	"github.com/icrmahin/LNXForge/internal/sdk"
 	"github.com/icrmahin/LNXForge/internal/system"
+	"github.com/icrmahin/LNXForge/internal/themes"
 )
 
 type key int
@@ -23,6 +28,8 @@ const (
 	keyInstall
 	keyYes
 	keyNo
+	keySave
+	keyDelete
 	keyCtrlC
 )
 
@@ -40,141 +47,295 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 	defer t.Close()
 
 	screen := "home"
-	if initialScreen == "setup" {
-		screen = "setup"
-	}
+	if initialScreen == "setup" { screen = "setup" }
 	cursor := 0
+	message := ""
 	profiles := pkgmgr.Profiles()
-	selected := make([]bool, len(profiles))
-	for index, profile := range profiles {
-		selected[index] = profile.Default
-	}
+	stackSelected := make([]bool, len(profiles))
+	for index, item := range profiles { stackSelected[index] = item.Default }
+	appCatalog := apps.Catalog()
+	appSelected := make([]bool, len(appCatalog))
+	themeCatalog := themes.Catalog()
+	themeSelected := ""
+	var cleanupCandidates []debloat.Candidate
+	cleanupSelected := []bool{}
+	savedProfiles := []profile.Manifest{}
+	selectedProfile := -1
 
 	for {
-		t.render(screen, version, info, manager, cursor, profiles, selected)
+		t.render(screen, version, info, manager, cursor, profiles, stackSelected, appCatalog, appSelected, themeCatalog, themeSelected, cleanupCandidates, cleanupSelected, savedProfiles, selectedProfile, message)
 		pressed, readErr := t.ReadKey()
-		if readErr != nil {
-			return readErr
-		}
-		if pressed == keyCtrlC {
-			return nil
-		}
+		if readErr != nil { return readErr }
+		if pressed == keyCtrlC { return nil }
 
 		switch screen {
 		case "home":
-			const items = 6
+			const items = 11
 			switch pressed {
-			case keyUp:
-				cursor = (cursor - 1 + items) % items
-			case keyDown:
-				cursor = (cursor + 1) % items
-			case keyQuit:
-				return nil
+			case keyUp: cursor = (cursor - 1 + items) % items
+			case keyDown: cursor = (cursor + 1) % items
+			case keyQuit: return nil
 			case keyEnter:
+				message = ""
 				switch cursor {
 				case 0: screen, cursor = "setup", 0
-				case 1: screen = "system"
-				case 2: screen = "doctor"
-				case 3: screen = "update"
-				case 4: screen = "about"
-				case 5: return nil
+				case 1: screen, cursor = "apps", 0
+				case 2: screen, cursor = "themes", 0
+				case 3:
+					cleanupCandidates, err = debloat.Scan(manager)
+					if err != nil { message = err.Error(); cleanupCandidates = nil }
+					cleanupSelected = make([]bool, len(cleanupCandidates))
+					screen, cursor = "debloat", 0
+				case 4:
+					savedProfiles, _ = profile.List()
+					screen, cursor, selectedProfile = "profiles", 0, -1
+				case 5: screen, cursor = "sdk", 0
+				case 6: screen = "system"
+				case 7: screen = "doctor"
+				case 8: screen = "update"
+				case 9: screen = "about"
+				case 10: return nil
 				}
 			}
 
 		case "setup":
 			switch pressed {
-			case keyUp:
-				cursor = (cursor - 1 + len(profiles)) % len(profiles)
-			case keyDown:
-				cursor = (cursor + 1) % len(profiles)
-			case keySpace, keyEnter:
-				selected[cursor] = !selected[cursor]
-			case keyInstall:
-				screen = "preview"
-			case keyQuit:
-				screen, cursor = "home", 0
+			case keyUp: cursor = (cursor - 1 + len(profiles)) % len(profiles)
+			case keyDown: cursor = (cursor + 1) % len(profiles)
+			case keySpace, keyEnter: stackSelected[cursor] = !stackSelected[cursor]
+			case keyInstall: screen, cursor = "preview", 0
+			case keySave:
+				name, lineErr := t.ReadLine("Save selected stacks as profile name: ")
+				if lineErr != nil { message = lineErr.Error(); continue }
+				if strings.TrimSpace(name) == "" { message = "Profile save cancelled."; continue }
+				err = profile.Save(profile.Manifest{Name: strings.TrimSpace(name), Stacks: selectedProfileIDs(profiles, stackSelected)})
+				if err != nil { message = err.Error() } else { message = "Saved profile: " + strings.TrimSpace(name) }
+			case keyQuit: screen, cursor = "home", 0
 			}
 
 		case "preview":
 			switch pressed {
 			case keyYes:
-				plan := pkgmgr.BuildPlan(selectedProfileIDs(profiles, selected), manager.Kind)
-				if len(plan.Packages) == 0 {
-					t.Close()
-					fmt.Println("No installable packages were found for this selection and package manager.")
-					fmt.Println("Unsupported selections:", strings.Join(plan.Unsupported, ", "))
-					return nil
-				}
+				plan := pkgmgr.BuildPlan(selectedProfileIDs(profiles, stackSelected), manager.Kind)
+				if len(plan.Packages) == 0 { message = "No supported packages were found for this selection."; screen = "setup"; continue }
 				t.Close()
 				fmt.Println("LNXForge · Installing selected tools")
 				fmt.Println("Packages:", strings.Join(plan.Packages, ", "))
-				if err := manager.Install(plan.Packages); err != nil {
-					fmt.Fprintf(os.Stderr, "\nInstallation failed: %v\n", err)
+				err = manager.Install(plan.Packages)
+				if err != nil { fmt.Fprintf(os.Stderr, "\nInstallation failed: %v\n", err) } else { fmt.Println("\nInstallation completed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen, cursor = "setup", 0
+			}
+
+		case "apps":
+			switch pressed {
+			case keyUp: cursor = (cursor - 1 + len(appCatalog)) % len(appCatalog)
+			case keyDown: cursor = (cursor + 1) % len(appCatalog)
+			case keySpace, keyEnter: appSelected[cursor] = !appSelected[cursor]
+			case keyInstall:
+				if countSelected(appSelected) == 0 { message = "Select at least one application."; continue }
+				screen = "apps-preview"
+			case keyQuit: screen, cursor = "home", 0
+			}
+
+		case "apps-preview":
+			switch pressed {
+			case keyYes:
+				t.Close()
+				fmt.Println("LNXForge · Installing selected Flathub applications")
+				err = apps.Install(selectedAppIDs(appCatalog, appSelected), manager)
+				if err != nil { fmt.Fprintf(os.Stderr, "\nApplication installation failed: %v\n", err) } else { fmt.Println("\nApplications installed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen = "apps"
+			}
+
+		case "themes":
+			switch pressed {
+			case keyUp: cursor = (cursor - 1 + len(themeCatalog)) % len(themeCatalog)
+			case keyDown: cursor = (cursor + 1) % len(themeCatalog)
+			case keyEnter, keyInstall:
+				themeSelected = themeCatalog[cursor].ID
+				screen = "themes-preview"
+			case keyQuit: screen, cursor = "home", 0
+			}
+
+		case "themes-preview":
+			switch pressed {
+			case keyYes:
+				t.Close()
+				fmt.Printf("LNXForge · Installing %s theme\n", themeSelected)
+				fmt.Println("Upstream GTK theme installers may download source and compile user-level theme assets.")
+				err = themes.Install(themeSelected, info, manager)
+				if err != nil { fmt.Fprintf(os.Stderr, "\nTheme installation failed: %v\n", err) } else { fmt.Println("\nTheme installed and applied where supported.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen = "themes"
+			}
+
+		case "debloat":
+			switch pressed {
+			case keyUp:
+				if len(cleanupCandidates) > 0 { cursor = (cursor - 1 + len(cleanupCandidates)) % len(cleanupCandidates) }
+			case keyDown:
+				if len(cleanupCandidates) > 0 { cursor = (cursor + 1) % len(cleanupCandidates) }
+			case keySpace, keyEnter:
+				if cursor < len(cleanupSelected) { cleanupSelected[cursor] = !cleanupSelected[cursor] }
+			case keyInstall:
+				if countSelected(cleanupSelected) == 0 { message = "Select at least one cleanup candidate."; continue }
+				screen = "debloat-preview"
+			case keyQuit: screen, cursor, message = "home", 0, ""
+			}
+
+		case "debloat-preview":
+			switch pressed {
+			case keyYes:
+				selected := selectedCandidates(cleanupCandidates, cleanupSelected)
+				t.Close()
+				fmt.Println("LNXForge · Removing selected cleanup candidates")
+				for _, item := range selected { fmt.Printf("  %-8s %s\n", item.Source, item.Name) }
+				err = debloat.Remove(manager, selected)
+				if err != nil { fmt.Fprintf(os.Stderr, "\nCleanup failed: %v\n", err) } else { fmt.Println("\nSelected cleanup completed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen = "debloat"
+			}
+
+		case "profiles":
+			switch pressed {
+			case keyUp:
+				if len(savedProfiles) > 0 { cursor = (cursor - 1 + len(savedProfiles)) % len(savedProfiles) }
+			case keyDown:
+				if len(savedProfiles) > 0 { cursor = (cursor + 1) % len(savedProfiles) }
+			case keyEnter:
+				if cursor < len(savedProfiles) { selectedProfile = cursor; screen = "profile-detail" }
+			case keySave:
+				name, lineErr := t.ReadLine("Save current selected development stacks as profile name: ")
+				if lineErr != nil { message = lineErr.Error(); continue }
+				if strings.TrimSpace(name) == "" { message = "Profile save cancelled."; continue }
+				err = profile.Save(profile.Manifest{Name: strings.TrimSpace(name), Stacks: selectedProfileIDs(profiles, stackSelected)})
+				if err != nil { message = err.Error() } else {
+					savedProfiles, _ = profile.List()
+					message = "Saved profile: " + strings.TrimSpace(name)
+				}
+			case keyDelete:
+				if cursor < len(savedProfiles) {
+					if err := profile.Delete(savedProfiles[cursor].Name); err != nil { message = err.Error() } else {
+						savedProfiles, _ = profile.List()
+						if cursor >= len(savedProfiles) { cursor = max(0, len(savedProfiles)-1) }
+						message = "Profile deleted."
+					}
+				}
+			case keyQuit: screen, cursor, message = "home", 0, ""
+			}
+
+		case "profile-detail":
+			switch pressed {
+			case keyQuit, keyEnter: screen = "profiles"
+			case keyDelete:
+				if selectedProfile >= 0 && selectedProfile < len(savedProfiles) {
+					err = profile.Delete(savedProfiles[selectedProfile].Name)
+					savedProfiles, _ = profile.List()
+					selectedProfile = -1
+					screen, cursor = "profiles", 0
+					if err != nil { message = err.Error() } else { message = "Profile deleted." }
+				}
+			}
+
+		case "sdk":
+			switch pressed {
+			case keyUp: cursor = (cursor - 1 + 6) % 6
+			case keyDown: cursor = (cursor + 1) % 6
+			case keyEnter:
+				switch cursor {
+				case 0: screen = "sdk-flutter-preview"
+				case 1: screen = "sdk-android-preview"
+				case 2: screen = "sdk-android-update-preview"
+				case 3: screen = "sdk-emulator-create-preview"
+				case 4:
+					t.Close()
+					fmt.Println("LNXForge · Android emulators")
+					err = sdk.ListEmulators()
+					if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err) }
+					waitForEnter()
+					return err
+				case 5:
+					name, lineErr := t.ReadLine("Android emulator name to start: ")
+					if lineErr != nil { message = lineErr.Error(); continue }
+					if strings.TrimSpace(name) == "" { message = "Start cancelled."; continue }
+					t.Close()
+					err = sdk.StartEmulator(strings.TrimSpace(name))
+					if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err) }
+					waitForEnter()
 					return err
 				}
-				fmt.Println("\nInstallation completed.")
-				return nil
-			case keyNo, keyQuit:
-				screen = "setup"
+			case keyQuit: screen, cursor = "home", 0
+			}
+
+		case "sdk-flutter-preview", "sdk-android-preview", "sdk-android-update-preview", "sdk-emulator-create-preview":
+			switch pressed {
+			case keyYes:
+				t.Close()
+				switch screen {
+				case "sdk-flutter-preview":
+					fmt.Println("LNXForge · Installing Flutter stable")
+					err = sdk.InstallFlutter()
+				case "sdk-android-preview":
+					fmt.Println("LNXForge · Installing Google Android CLI and SDK")
+					err = sdk.InstallAndroid()
+				case "sdk-android-update-preview":
+					fmt.Println("LNXForge · Updating Android SDK")
+					err = sdk.UpdateAndroid()
+				case "sdk-emulator-create-preview":
+					fmt.Println("LNXForge · Creating medium_phone emulator")
+					err = sdk.CreateEmulator("medium_phone")
+				}
+				if err != nil { fmt.Fprintf(os.Stderr, "\nSDK operation failed: %v\n", err) } else { fmt.Println("\nSDK operation completed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen, cursor = "sdk", 0
 			}
 
 		case "update":
 			switch pressed {
 			case keyYes:
-				if !manager.Available() {
-					screen = "home"
-					continue
-				}
+				if !manager.Available() { screen = "home"; continue }
 				t.Close()
 				fmt.Println("LNXForge · Updating system packages")
-				if err := manager.Update(); err != nil {
-					fmt.Fprintf(os.Stderr, "\nUpdate failed: %v\n", err)
-					return err
-				}
-				fmt.Println("\nSystem update completed.")
-				return nil
-			case keyNo, keyQuit:
-				screen, cursor = "home", 0
+				err = manager.Update()
+				if err != nil { fmt.Fprintf(os.Stderr, "\nUpdate failed: %v\n", err) } else { fmt.Println("\nSystem update completed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen, cursor = "home", 0
 			}
 
 		case "system", "doctor", "about":
-			if pressed == keyQuit || pressed == keyEnter {
-				screen, cursor = "home", 0
-			}
+			if pressed == keyQuit || pressed == keyEnter { screen, cursor = "home", 0 }
 		}
 	}
 }
 
 func newTerminal() (*terminal, error) {
 	info, err := os.Stdin.Stat()
-	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
-		return nil, fmt.Errorf("stdin is not an interactive terminal")
-	}
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 { return nil, fmt.Errorf("stdin is not an interactive terminal") }
 	stty, err := exec.LookPath("stty")
-	if err != nil {
-		return nil, fmt.Errorf("stty was not found")
-	}
+	if err != nil { return nil, fmt.Errorf("stty was not found") }
 	stateCommand := exec.Command(stty, "-g")
 	stateCommand.Stdin = os.Stdin
 	stateBytes, err := stateCommand.Output()
-	if err != nil {
-		return nil, fmt.Errorf("could not read terminal settings: %w", err)
-	}
+	if err != nil { return nil, fmt.Errorf("could not read terminal settings: %w", err) }
 	state := strings.TrimSpace(string(stateBytes))
 	rawCommand := exec.Command(stty, "raw", "-echo")
 	rawCommand.Stdin = os.Stdin
-	if err := rawCommand.Run(); err != nil {
-		return nil, fmt.Errorf("could not enable interactive terminal mode: %w", err)
-	}
+	if err := rawCommand.Run(); err != nil { return nil, fmt.Errorf("could not enable interactive terminal mode: %w", err) }
 	t := &terminal{state: state, reader: bufio.NewReader(os.Stdin), active: true}
 	fmt.Print("\x1b[?1049h\x1b[?25l")
 	return t, nil
 }
 
 func (t *terminal) Close() {
-	if t == nil || !t.active {
-		return
-	}
+	if t == nil || !t.active { return }
 	fmt.Print("\x1b[?25h\x1b[?1049l")
 	restoreCommand := exec.Command("stty", t.state)
 	restoreCommand.Stdin = os.Stdin
@@ -182,11 +343,20 @@ func (t *terminal) Close() {
 	t.active = false
 }
 
+func (t *terminal) ReadLine(prompt string) (string, error) {
+	t.Close()
+	fmt.Print(prompt)
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && line == "" { return "", err }
+	fresh, terminalErr := newTerminal()
+	if terminalErr != nil { return strings.TrimSpace(line), terminalErr }
+	*t = *fresh
+	return strings.TrimSpace(line), nil
+}
+
 func (t *terminal) ReadKey() (key, error) {
 	value, err := t.reader.ReadByte()
-	if err != nil {
-		return keyOther, err
-	}
+	if err != nil { return keyOther, err }
 	switch value {
 	case 3: return keyCtrlC, nil
 	case 13, 10: return keyEnter, nil
@@ -195,6 +365,8 @@ func (t *terminal) ReadKey() (key, error) {
 	case 's', 'S': return keyInstall, nil
 	case 'y', 'Y': return keyYes, nil
 	case 'n', 'N': return keyNo, nil
+	case 'p', 'P': return keySave, nil
+	case 'd', 'D': return keyDelete, nil
 	case 0x1b:
 		second, err := t.reader.ReadByte()
 		if err != nil || second != '[' { return keyOther, nil }
@@ -208,34 +380,25 @@ func (t *terminal) ReadKey() (key, error) {
 	return keyOther, nil
 }
 
-func selectedProfileIDs(profiles []pkgmgr.Profile, selected []bool) []string {
-	var ids []string
-	for index, profile := range profiles {
-		if index < len(selected) && selected[index] {
-			ids = append(ids, profile.ID)
-		}
-	}
-	return ids
-}
-
-func (t *terminal) render(screen, version string, info system.Info, manager pkgmgr.Manager, cursor int, profiles []pkgmgr.Profile, selected []bool) {
+func (t *terminal) render(screen, version string, info system.Info, manager pkgmgr.Manager, cursor int, profiles []pkgmgr.Profile, stackSelected []bool, appCatalog []apps.App, appSelected []bool, themeCatalog []themes.Theme, themeSelected string, cleanupCandidates []debloat.Candidate, cleanupSelected []bool, savedProfiles []profile.Manifest, selectedProfile int, message string) {
 	fmt.Print("\x1b[2J\x1b[H")
 	cyan := "\x1b[38;2;95;210;222m"
 	muted := "\x1b[38;2;139;151;160m"
 	white := "\x1b[38;2;235;240;242m"
 	green := "\x1b[38;2;123;211;159m"
+	red := "\x1b[38;2;232;125;125m"
 	reset := "\x1b[0m"
-
 	fmt.Printf("%s╭──────────────────────────────────────────────────────────────────────╮%s\n", muted, reset)
 	fmt.Printf("%s│%s  %sLNXFORGE%s  %s· Linux workstation control center%s                 %s│%s\n", muted, reset, cyan, reset, muted, reset, muted, reset)
 	fmt.Printf("%s│%s  %sYour Linux. Your stack. Your control.%s                    %s%8s%s %s│%s\n", muted, reset, white, reset, muted, version, muted, muted, reset)
 	fmt.Printf("%s╰──────────────────────────────────────────────────────────────────────╯%s\n", muted, reset)
 	fmt.Printf("  %s%s%s  ·  %s%s%s  ·  %s%s%s\n\n", cyan, info.PrettyName, reset, muted, info.Desktop, reset, muted, manager.Kind, reset)
+	if message != "" { fmt.Printf("  %s%s%s\n\n", red, message, reset) }
 
 	switch screen {
 	case "home":
 		fmt.Printf("  %sCONTROL CENTER%s\n\n", cyan, reset)
-		items := []string{"Guided developer setup", "System overview", "Run diagnostics", "Update system packages", "About LNXForge", "Exit"}
+		items := []string{"Guided developer setup", "Application catalog", "Desktop themes", "Software debloater", "Workstation profiles", "Flutter / Android SDKs", "System overview", "Run diagnostics", "Update system packages", "About LNXForge", "Exit"}
 		for index, item := range items {
 			if index == cursor { fmt.Printf("  %s❯  %-64s%s\n", cyan, item, reset) } else { fmt.Printf("     %s\n", item) }
 		}
@@ -244,39 +407,132 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 	case "setup":
 		fmt.Printf("  %sGUIDED DEVELOPER SETUP%s\n", cyan, reset)
 		fmt.Printf("  %sChoose one or more stacks. Essentials are selected by default.%s\n\n", muted, reset)
-		for index, profile := range profiles {
-			marker := "[ ]"
-			if selected[index] { marker = "[✓]" }
+		for index, item := range profiles {
+			marker, color := "[ ]", white
+			if stackSelected[index] { marker, color = "[✓]", green }
 			pointer := "  "
 			if index == cursor { pointer = cyan + "❯ " + reset }
-			color := white
-			if selected[index] { color = green }
-			fmt.Printf("  %s%s %s%s\n", pointer, marker, color, profile.Name+reset)
+			fmt.Printf("  %s%s %s%s\n", pointer, marker, color, item.Name+reset)
 		}
-		fmt.Printf("\n  %s%s%s\n", white, profiles[cursor].Description, reset)
-		if profiles[cursor].Note != "" { fmt.Printf("  %sNote: %s%s\n", muted, profiles[cursor].Note, reset) }
-		fmt.Printf("  %s%d profiles selected%s\n", muted, countSelected(selected), reset)
-		fmt.Printf("\n  %sSpace/Enter Toggle   s Review installation   q Back%s\n", muted, reset)
+		if len(profiles) > 0 {
+			fmt.Printf("\n  %s%s%s\n", white, profiles[cursor].Description, reset)
+			if profiles[cursor].Note != "" { fmt.Printf("  %sNote: %s%s\n", muted, profiles[cursor].Note, reset) }
+		}
+		fmt.Printf("  %s%d profiles selected%s\n", muted, countSelected(stackSelected), reset)
+		fmt.Printf("\n  %sSpace/Enter Toggle   s Review installation   p Save profile   q Back%s\n", muted, reset)
 
 	case "preview":
-		plan := pkgmgr.BuildPlan(selectedProfileIDs(profiles, selected), manager.Kind)
+		plan := pkgmgr.BuildPlan(selectedProfileIDs(profiles, stackSelected), manager.Kind)
 		fmt.Printf("  %sINSTALLATION REVIEW%s\n\n", cyan, reset)
 		fmt.Printf("  Package manager: %s\n", manager.Kind)
-		fmt.Printf("  Selected profiles: %s\n\n", strings.Join(profileNames(profiles, selected), ", "))
-		for index, profile := range profiles {
-			if index < len(selected) && selected[index] && profile.Note != "" {
-				fmt.Printf("  %sNote (%s): %s%s\n", muted, profile.Name, profile.Note, reset)
-			}
-		}
+		fmt.Printf("  Selected profiles: %s\n\n", strings.Join(profileNames(profiles, stackSelected), ", "))
 		fmt.Printf("  %sPackages to install%s\n", white, reset)
-		if len(plan.Packages) == 0 { fmt.Printf("  %sNo compatible packages found.%s\n", muted, reset) }
 		for _, name := range plan.Packages { fmt.Printf("    · %s\n", name) }
-		if len(plan.Unsupported) > 0 {
-			fmt.Printf("\n  %sNot available in this adapter: %s%s\n", muted, strings.Join(plan.Unsupported, ", "), reset)
-		}
+		if len(plan.Unsupported) > 0 { fmt.Printf("\n  %sNot available in this adapter: %s%s\n", muted, strings.Join(plan.Unsupported, ", "), reset) }
 		fmt.Printf("\n  %sCommand preview%s\n  %s\n", white, reset, manager.InstallPreview(plan.Packages))
-		fmt.Printf("\n  %sThis will modify system packages and may request administrator access.%s\n", muted, reset)
+		fmt.Printf("\n  %sThis changes system packages and may request administrator access.%s\n", muted, reset)
 		fmt.Printf("\n  %sPress y to install   n to go back%s\n", cyan, reset)
+
+	case "apps":
+		fmt.Printf("  %sAPPLICATION CATALOG · FLATHUB%s\n\n", cyan, reset)
+		for index, item := range appCatalog {
+			pointer, mark, color := "  ", "[ ]", white
+			if index == cursor { pointer = cyan + "❯ " + reset }
+			if appSelected[index] { mark, color = "[✓]", green }
+			fmt.Printf("  %s%s %s%-23s%s %s%s\n", pointer, mark, color, item.Name, reset, muted, item.Category)
+		}
+		fmt.Printf("\n  %sSelected: %s%s\n", muted, strings.Join(selectedAppNames(appCatalog, appSelected), ", "), reset)
+		fmt.Printf("\n  %sSpace/Enter Toggle   s Review install   q Back%s\n", muted, reset)
+
+	case "apps-preview":
+		fmt.Printf("  %sAPPLICATION INSTALLATION REVIEW%s\n\n", cyan, reset)
+		for _, id := range selectedAppIDs(appCatalog, appSelected) { fmt.Printf("  · %s\n", id) }
+		fmt.Printf("\n  %sApps install per-user from Flathub. Existing app data is not modified.%s\n", muted, reset)
+		fmt.Printf("\n  %sPress y to install   n to go back%s\n", cyan, reset)
+
+	case "themes":
+		fmt.Printf("  %sOPTIONAL GTK THEME PACKS%s\n\n", cyan, reset)
+		for index, item := range themeCatalog {
+			pointer := "  "
+			if index == cursor { pointer = cyan + "❯ " + reset }
+			fmt.Printf("  %s%-12s %-22s %s\n", pointer, item.ID, item.Style, item.Name)
+			fmt.Printf("       %s\n", muted+item.Description+reset)
+		}
+		fmt.Printf("\n  %sYaru · WhiteSur (macOS-inspired) · Fluent (Windows-inspired)%s\n", muted, reset)
+		fmt.Printf("  %sTheme packs affect GTK styling, not the complete desktop shell.%s\n", muted, reset)
+		fmt.Printf("\n  %sEnter or s Select   q Back%s\n", muted, reset)
+
+	case "themes-preview":
+		fmt.Printf("  %sTHEME INSTALLATION REVIEW%s\n\n", cyan, reset)
+		fmt.Printf("  Selected: %s\n  Desktop: %s\n\n", themeSelected, info.Desktop)
+		fmt.Printf("  %sUpstream theme source installers will run as your user and install assets under ~/.themes.%s\n", muted, reset)
+		fmt.Printf("  %sThe desktop setting is only changed for supported GTK environments.%s\n", muted, reset)
+		fmt.Printf("\n  %sPress y to install and apply   n to go back%s\n", cyan, reset)
+
+	case "debloat":
+		fmt.Printf("  %sSOFTWARE DEBLOATER%s\n", cyan, reset)
+		fmt.Printf("  %sSystem packages are orphan candidates. Flatpak apps are listed for manual review only.%s\n\n", muted, reset)
+		if len(cleanupCandidates) == 0 { fmt.Printf("  %sNo cleanup candidates found, or scan returned no results.%s\n", muted, reset) }
+		limit := len(cleanupCandidates)
+		if limit > 14 { limit = 14 }
+		for index := 0; index < limit; index++ {
+			item := cleanupCandidates[index]
+			pointer, mark, color := "  ", "[ ]", white
+			if index == cursor { pointer = cyan + "❯ " + reset }
+			if cleanupSelected[index] { mark, color = "[✓]", green }
+			fmt.Printf("  %s%s %s%-8s%s %s\n", pointer, mark, color, item.Source, reset, item.Name)
+		}
+		if len(cleanupCandidates) > limit { fmt.Printf("  %s... %d more candidates; use CLI scan for full list%s\n", muted, len(cleanupCandidates)-limit, reset) }
+		fmt.Printf("\n  %sSelected: %d%s\n", muted, countSelected(cleanupSelected), reset)
+		fmt.Printf("\n  %sSpace/Enter Toggle   s Review removal   q Back%s\n", muted, reset)
+
+	case "debloat-preview":
+		fmt.Printf("  %sREMOVAL REVIEW%s\n\n", cyan, reset)
+		for _, item := range selectedCandidates(cleanupCandidates, cleanupSelected) { fmt.Printf("  %-8s %s\n", item.Source, item.Name) }
+		fmt.Printf("\n  %sOnly the selected candidates will be removed. Package dependencies are not bulk-autoremoved.%s\n", muted, reset)
+		fmt.Printf("  %sFlatpak application data is retained by default.%s\n", muted, reset)
+		fmt.Printf("\n  %sPress y to remove   n to go back%s\n", cyan, reset)
+
+	case "profiles":
+		fmt.Printf("  %sWORKSTATION PROFILES%s\n\n", cyan, reset)
+		if len(savedProfiles) == 0 { fmt.Printf("  %sNo saved profiles yet. Save selected stacks with s.%s\n", muted, reset) }
+		for index, item := range savedProfiles {
+			pointer := "  "
+			if index == cursor { pointer = cyan + "❯ " + reset }
+			fmt.Printf("  %s%-24s %d stack(s) · %d app(s)\n", pointer, item.Name, len(item.Stacks), len(item.Applications))
+		}
+		fmt.Printf("\n  %sSave captures currently selected stacks from Guided Setup.%s\n", muted, reset)
+		fmt.Printf("  %sEnter Inspect   s Save   d Delete selected   q Back%s\n", muted, reset)
+
+	case "profile-detail":
+		fmt.Printf("  %sPROFILE DETAILS%s\n\n", cyan, reset)
+		if selectedProfile >= 0 && selectedProfile < len(savedProfiles) {
+			item := savedProfiles[selectedProfile]
+			fmt.Printf("  Name: %s\n  Created: %s\n  Updated: %s\n", item.Name, item.CreatedAt.Format(timeFormat), item.UpdatedAt.Format(timeFormat))
+			fmt.Printf("  Stacks: %s\n  Applications: %s\n  Theme: %s\n  Shell: %s\n  Flutter: %t\n  Android: %t\n",
+				strings.Join(item.Stacks, ", "), strings.Join(item.Applications, ", "), value(item.Theme), value(item.Shell), item.Flutter, item.Android)
+			fmt.Printf("\n  %sApply/export/import profiles with lnxforge profile commands.%s\n", muted, reset)
+		}
+		fmt.Printf("\n  %sPress Enter or q to return   d Delete profile%s\n", muted, reset)
+
+	case "sdk":
+		fmt.Printf("  %sFLUTTER & ANDROID SDK MANAGER%s\n\n", cyan, reset)
+		items := []string{"Install / update Flutter stable", "Install Google Android CLI + SDK", "Update Android SDK packages", "Create medium_phone emulator", "List Android emulators", "Start an Android emulator"}
+		for index, item := range items {
+			if index == cursor { fmt.Printf("  %s❯  %s%s\n", cyan, item, reset) } else { fmt.Printf("     %s\n", item) }
+		}
+		fmt.Printf("\n  %sAndroid SDK: %s%s\n", muted, sdk.AndroidSDKPath(), reset)
+		fmt.Printf("  %sEnter Select   q Back%s\n", muted, reset)
+
+	case "sdk-flutter-preview", "sdk-android-preview", "sdk-android-update-preview", "sdk-emulator-create-preview":
+		fmt.Printf("  %sSDK OPERATION REVIEW%s\n\n", cyan, reset)
+		switch screen {
+		case "sdk-flutter-preview": fmt.Printf("  Install official Flutter stable per-user; verify archive SHA-256; configure Flutter Android SDK path if present.\n")
+		case "sdk-android-preview": fmt.Printf("  Install Google Android CLI locally; install API 36, build tools 36.0.0, emulator, platform tools, command-line tools and Google APIs system image.\n  SDK directory: %s\n", sdk.AndroidSDKPath())
+		case "sdk-android-update-preview": fmt.Printf("  Update installed Android SDK packages using Google's Android CLI.\n")
+		case "sdk-emulator-create-preview": fmt.Printf("  Create a medium_phone Android Virtual Device.\n")
+		}
+		fmt.Printf("\n  %sPress y to continue   n to go back%s\n", cyan, reset)
 
 	case "system":
 		fmt.Printf("  %sSYSTEM OVERVIEW%s\n\n", cyan, reset)
@@ -293,34 +549,63 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 		_, sudoErr := exec.LookPath("sudo")
 		_, doasErr := exec.LookPath("doas")
 		showCheck("Privilege escalation", os.Geteuid() == 0 || sudoErr == nil || doasErr == nil, "sudo or doas")
-		fmt.Printf("  %s %-24s %s (optional)\n", "[INFO]", "Desktop environment", info.Desktop)
+		_, flatpakErr := exec.LookPath("flatpak")
+		showCheck("Flatpak", flatpakErr == nil, "application catalog backend")
 		showCheck("Shell detection", info.Shell != "Unknown", info.Shell)
-		if !manager.Available() { fmt.Printf("\n  %sNo package-manager adapter is available for this distribution yet.%s\n", muted, reset) }
+		fmt.Printf("\n  %sSDK details: run lnxforge sdk doctor%s\n", muted, reset)
 		fmt.Printf("\n  %sPress Enter or q to return%s\n", muted, reset)
 
 	case "update":
 		fmt.Printf("  %sSYSTEM UPDATE%s\n\n", cyan, reset)
-		if !manager.Available() {
-			fmt.Printf("  %sNo supported package manager was detected.%s\n", muted, reset)
-		} else {
-			fmt.Printf("  The native package manager will update installed system packages.\n\n")
-			fmt.Printf("  %sCommand preview%s\n  %s\n", white, reset, manager.UpdatePreview())
-			fmt.Printf("\n  %sReview the command before continuing. This may upgrade many packages.%s\n", muted, reset)
-		}
+		fmt.Printf("  Native system package upgrade command:\n\n  %s\n", manager.UpdatePreview())
+		fmt.Printf("\n  %sThis can upgrade many packages and may request administrator access.%s\n", muted, reset)
 		fmt.Printf("\n  %sPress y to continue   n to cancel%s\n", cyan, reset)
 
 	case "about":
 		fmt.Printf("  %sABOUT LNXFORGE%s\n\n", cyan, reset)
 		fmt.Printf("  A user-controlled Linux workstation and developer environment manager.\n\n")
-		fmt.Printf("  First release capabilities\n")
-		fmt.Printf("    · Distribution, desktop and shell detection\n")
-		fmt.Printf("    · Guided development package installation\n")
-		fmt.Printf("    · Native APT, DNF, Pacman and Zypper adapters\n")
-		fmt.Printf("    · System diagnostics and package updates\n\n")
-		fmt.Printf("  Themes, application catalogs, profiles and debloating are planned modules.\n")
+		fmt.Printf("  · Cross-distro package adapters\n  · Stack and application catalogs\n  · Optional GTK themes\n  · Persistent workstation profiles\n  · Reviewed software cleanup\n  · Flutter and Android SDK automation\n")
 		fmt.Printf("\n  %shttps://github.com/icrmahin/LNXForge%s\n", cyan, reset)
 		fmt.Printf("\n  %sPress Enter or q to return%s\n", muted, reset)
 	}
+}
+
+const timeFormat = "2006-01-02 15:04 UTC"
+
+func waitForEnter() {
+	fmt.Print("\nPress Enter to return to the shell...")
+	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+}
+
+func selectedProfileIDs(items []pkgmgr.Profile, selected []bool) []string {
+	var ids []string
+	for index, item := range items { if index < len(selected) && selected[index] { ids = append(ids, item.ID) } }
+	return ids
+}
+
+func selectedAppIDs(items []apps.App, selected []bool) []string {
+	var ids []string
+	for index, item := range items { if index < len(selected) && selected[index] { ids = append(ids, item.ID) } }
+	return ids
+}
+
+func selectedAppNames(items []apps.App, selected []bool) []string {
+	var names []string
+	for index, item := range items { if index < len(selected) && selected[index] { names = append(names, item.Name) } }
+	return names
+}
+
+func selectedCandidates(items []debloat.Candidate, selected []bool) []debloat.Candidate {
+	var result []debloat.Candidate
+	for index, item := range items { if index < len(selected) && selected[index] { result = append(result, item) } }
+	return result
+}
+
+func profileNames(items []pkgmgr.Profile, selected []bool) []string {
+	var names []string
+	for index, item := range items { if index < len(selected) && selected[index] { names = append(names, item.Name) } }
+	if len(names) == 0 { return []string{"None"} }
+	return names
 }
 
 func countSelected(selected []bool) int {
@@ -329,22 +614,13 @@ func countSelected(selected []bool) int {
 	return count
 }
 
-func profileNames(profiles []pkgmgr.Profile, selected []bool) []string {
-	var names []string
-	for index, profile := range profiles {
-		if index < len(selected) && selected[index] { names = append(names, profile.Name) }
-	}
-	if len(names) == 0 { return []string{"None"} }
-	return names
-}
-
 func showCheck(label string, ok bool, detail string) {
 	marker := "\x1b[31m✗\x1b[0m"
 	if ok { marker = "\x1b[32m✓\x1b[0m" }
 	fmt.Printf("  %s %-24s %s\n", marker, label, detail)
 }
 
-func value(value string) string {
-	if strings.TrimSpace(value) == "" { return "Unknown" }
-	return value
+func value(text string) string {
+	if strings.TrimSpace(text) == "" { return "Not set" }
+	return text
 }
