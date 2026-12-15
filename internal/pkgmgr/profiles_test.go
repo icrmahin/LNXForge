@@ -1,0 +1,62 @@
+package pkgmgr
+
+import (
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestBuildPlanDeduplicatesPackages(t *testing.T) {
+	plan := BuildPlan([]string{"javascript", "nextjs", "expo"}, "dnf")
+	want := []string{"android-tools", "java-devel", "nodejs", "npm"}
+	if !reflect.DeepEqual(plan.Packages, want) { t.Fatalf("packages = %#v; want %#v", plan.Packages, want) }
+}
+
+func TestBuildPlanUsesDistributionPackageNames(t *testing.T) {
+	plan := BuildPlan([]string{"essentials", "python"}, "apt")
+	for _, required := range []string{"build-essential", "ca-certificates", "python3", "python3-pip", "python3-venv"} {
+		if !contains(plan.Packages, required) { t.Errorf("package plan is missing %q: %#v", required, plan.Packages) }
+	}
+	if len(plan.Unsupported) != 0 { t.Fatalf("unexpected unsupported packages: %#v", plan.Unsupported) }
+}
+
+func TestBuildPlanReportsUnsupportedManager(t *testing.T) {
+	plan := BuildPlan([]string{"essentials"}, "unknown")
+	if len(plan.Packages) != 0 || len(plan.Unsupported) == 0 { t.Fatalf("expected unsupported packages, got %#v", plan) }
+}
+
+func TestInstallArgs(t *testing.T) {
+	cases := map[string][]string{
+		"apt": {"install", "-y", "--no-install-recommends", "git"},
+		"dnf": {"install", "-y", "git"},
+		"pacman": {"-Syu", "--needed", "--noconfirm", "git"},
+		"zypper": {"--non-interactive", "install", "-y", "git"},
+	}
+	for manager, expected := range cases {
+		actual := New(manager, "/usr/bin/manager").installArgs([]string{"git"})
+		if !reflect.DeepEqual(actual, expected) { t.Errorf("%s args = %#v; want %#v", manager, actual, expected) }
+	}
+}
+
+func contains(values []string, target string) bool {
+	for _, value := range values { if value == target { return true } }
+	return false
+}
+
+func TestInstallRunsAPTWithExpectedArguments(t *testing.T) {
+	dir := t.TempDir()
+	logPath := dir + "/calls.log"
+	aptPath := dir + "/apt-get"
+	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$LNXFORGE_TEST_LOG\"\n"
+	if err := os.WriteFile(aptPath, []byte(script), 0o700); err != nil { t.Fatal(err) }
+	t.Setenv("LNXFORGE_TEST_LOG", logPath)
+	t.Setenv("PATH", dir)
+	manager := New("apt", aptPath)
+	if err := manager.Install([]string{"curl", "git"}); err != nil { t.Fatalf("Install() error = %v", err) }
+	calls, err := os.ReadFile(logPath)
+	if err != nil { t.Fatal(err) }
+	got := string(calls)
+	if !strings.Contains(got, "update\n") { t.Fatalf("expected apt metadata refresh, calls: %q", got) }
+	if !strings.Contains(got, "install -y --no-install-recommends curl git\n") { t.Fatalf("expected package install invocation, calls: %q", got) }
+}
