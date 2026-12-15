@@ -15,6 +15,7 @@ import (
 	"github.com/icrmahin/LNXForge/internal/sdk"
 	"github.com/icrmahin/LNXForge/internal/system"
 	"github.com/icrmahin/LNXForge/internal/themes"
+	"github.com/icrmahin/LNXForge/internal/toolbox"
 	"github.com/icrmahin/LNXForge/internal/workstation"
 )
 
@@ -65,16 +66,17 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 	cleanupSelected := []bool{}
 	savedProfiles := []profile.Manifest{}
 	selectedProfile := -1
+	toolboxAction := ""
 
 	for {
-		t.render(screen, version, info, manager, cursor, profiles, stackSelected, appCatalog, appSelected, themeCatalog, themeSelected, cleanupCandidates, cleanupSelected, savedProfiles, selectedProfile, message)
+		t.render(screen, version, info, manager, cursor, profiles, stackSelected, appCatalog, appSelected, themeCatalog, themeSelected, cleanupCandidates, cleanupSelected, savedProfiles, selectedProfile, toolboxAction, message)
 		pressed, readErr := t.ReadKey()
 		if readErr != nil { return readErr }
 		if pressed == keyCtrlC { return nil }
 
 		switch screen {
 		case "home":
-			const items = 11
+			const items = 12
 			switch pressed {
 			case keyUp: cursor = (cursor - 1 + items) % items
 			case keyDown: cursor = (cursor + 1) % items
@@ -84,21 +86,22 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 				switch cursor {
 				case 0: screen, cursor = "setup", 0
 				case 1: screen, cursor = "apps", 0
-				case 2: screen, cursor = "themes", 0
+				case 2: screen, cursor = "desktop", 0
 				case 3:
 					cleanupCandidates, err = debloat.Scan(manager)
 					if err != nil { message = err.Error(); cleanupCandidates = nil }
 					cleanupSelected = make([]bool, len(cleanupCandidates))
 					screen, cursor = "debloat", 0
-				case 4:
+				case 4: screen, cursor = "toolbox", 0
+				case 5:
 					savedProfiles, _ = profile.List()
 					screen, cursor, selectedProfile = "profiles", 0, -1
-				case 5: screen, cursor = "sdk", 0
-				case 6: screen = "system"
-				case 7: screen = "doctor"
-				case 8: screen = "update"
-				case 9: screen = "about"
-				case 10: return nil
+				case 6: screen, cursor = "sdk", 0
+				case 7: screen = "system"
+				case 8: screen = "doctor"
+				case 9: screen = "update"
+				case 10: screen = "about"
+				case 11: return nil
 				}
 			}
 
@@ -345,6 +348,79 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 			case keyNo, keyQuit: screen, cursor = "sdk", 0
 			}
 
+
+		case "desktop":
+			switch pressed {
+			case keyUp: cursor = (cursor - 1 + 2) % 2
+			case keyDown: cursor = (cursor + 1) % 2
+			case keyEnter:
+				if cursor == 0 {
+					screen, cursor = "themes", 0
+				} else {
+					screen = "desktop-preview"
+				}
+			case keyQuit: screen, cursor = "home", 0
+			}
+
+		case "desktop-preview":
+			switch pressed {
+			case keyYes:
+				t.Close()
+				fmt.Println("LNXForge · GNOME desktop utilities")
+				err = toolbox.InstallDesktopTools(info, manager)
+				if err != nil { fmt.Fprintf(os.Stderr, "\nDesktop customization failed: %v\n", err) } else { fmt.Println("\nGNOME Tweaks and Extension Manager installed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen, cursor = "desktop", 0
+			}
+
+		case "toolbox":
+			switch pressed {
+			case keyUp: cursor = (cursor - 1 + 5) % 5
+			case keyDown: cursor = (cursor + 1) % 5
+			case keyEnter:
+				actions := []string{"virtualization", "security", "hardware-check", "hardware", "devtools"}
+				if cursor >= 0 && cursor < len(actions) {
+					toolboxAction = actions[cursor]
+					if toolboxAction == "hardware-check" {
+						t.Close()
+						fmt.Print(toolbox.HardwareReport())
+						waitForEnter()
+						return nil
+					}
+					screen = "toolbox-preview"
+				}
+			case keyQuit: screen, cursor = "home", 0
+			}
+
+		case "toolbox-preview":
+			switch pressed {
+			case keyYes:
+				t.Close()
+				switch toolboxAction {
+				case "virtualization":
+					fmt.Println("LNXForge · Installing QEMU / KVM / libvirt")
+					err = toolbox.InstallBundle("virtualization", manager)
+					if err == nil { err = toolbox.ConfigureVirtualization() }
+				case "security":
+					fmt.Println("LNXForge · Installing authorized security lab tools")
+					err = toolbox.InstallBundle("security", manager)
+				case "hardware":
+					fmt.Println("LNXForge · Installing hardware diagnostics")
+					err = toolbox.InstallBundle("hardware", manager)
+				case "devtools":
+					fmt.Println("LNXForge · Installing developer utilities")
+					err = toolbox.InstallAllDeveloperTools(manager)
+				default:
+					err = fmt.Errorf("unknown toolbox action %q", toolboxAction)
+				}
+				if err != nil { fmt.Fprintf(os.Stderr, "\nOperation failed: %v\n", err) } else { fmt.Println("\nOperation completed.") }
+				if toolboxAction == "virtualization" { fmt.Println("Log out and back in if your user was added to the libvirt/kvm groups.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen, cursor = "toolbox", 0
+			}
+
 		case "update":
 			switch pressed {
 			case keyYes:
@@ -429,7 +505,7 @@ func (t *terminal) ReadKey() (key, error) {
 	return keyOther, nil
 }
 
-func (t *terminal) render(screen, version string, info system.Info, manager pkgmgr.Manager, cursor int, profiles []pkgmgr.Profile, stackSelected []bool, appCatalog []apps.App, appSelected []bool, themeCatalog []themes.Theme, themeSelected string, cleanupCandidates []debloat.Candidate, cleanupSelected []bool, savedProfiles []profile.Manifest, selectedProfile int, message string) {
+func (t *terminal) render(screen, version string, info system.Info, manager pkgmgr.Manager, cursor int, profiles []pkgmgr.Profile, stackSelected []bool, appCatalog []apps.App, appSelected []bool, themeCatalog []themes.Theme, themeSelected string, cleanupCandidates []debloat.Candidate, cleanupSelected []bool, savedProfiles []profile.Manifest, selectedProfile int, toolboxAction string, message string) {
 	fmt.Print("\x1b[2J\x1b[H")
 	cyan := "\x1b[38;2;95;210;222m"
 	muted := "\x1b[38;2;139;151;160m"
@@ -447,11 +523,57 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 	switch screen {
 	case "home":
 		fmt.Printf("  %sCONTROL CENTER%s\n\n", cyan, reset)
-		items := []string{"Guided developer setup", "Application catalog", "Desktop themes", "Software debloater", "Workstation profiles", "Flutter / Android SDKs", "System overview", "Run diagnostics", "Update system packages", "About LNXForge", "Exit"}
+		items := []string{"Guided developer setup", "Software catalog", "Desktop customization", "Software debloater", "Workstation toolbox", "Workstation profiles", "Flutter / Android SDKs", "System overview", "Run diagnostics", "Update system packages", "About LNXForge", "Exit"}
 		for index, item := range items {
 			if index == cursor { fmt.Printf("  %s❯  %-64s%s\n", cyan, item, reset) } else { fmt.Printf("     %s\n", item) }
 		}
 		fmt.Printf("\n  %s↑/↓ Navigate   Enter Select   q Quit%s\n", muted, reset)
+
+
+	case "desktop":
+		fmt.Printf("  %sDESKTOP CUSTOMIZATION%s\n\n", cyan, reset)
+		fmt.Printf("  Detected desktop: %s\n", info.Desktop)
+		fmt.Printf("  %sGTK theme packs are available on supported desktops. GNOME integration includes Tweaks and Extension Manager.%s\n\n", muted, reset)
+		items := []string{"GTK themes (Yaru / WhiteSur / Fluent)", "Install GNOME Tweaks + Extension Manager"}
+		for index, item := range items {
+			if index == cursor { fmt.Printf("  %s❯  %s%s\n", cyan, item, reset) } else { fmt.Printf("     %s\n", item) }
+		}
+		fmt.Printf("\n  %sEnter Select   q Back%s\n", muted, reset)
+
+	case "desktop-preview":
+		fmt.Printf("  %sDESKTOP UTILITIES REVIEW%s\n\n", cyan, reset)
+		fmt.Printf("  Desktop: %s\n  Tools: GNOME Tweaks + GNOME Extension Manager (Flathub).\n", info.Desktop)
+		fmt.Printf("  %sAvailable only on GNOME. Existing themes and desktop settings will not be removed.%s\n", muted, reset)
+		fmt.Printf("\n  %sPress y to install   n to go back%s\n", cyan, reset)
+
+	case "toolbox":
+		fmt.Printf("  %sWORKSTATION TOOLBOX%s\n\n", cyan, reset)
+		items := []string{"Virtual machine setup (QEMU / KVM / libvirt)", "Authorized security lab (Nmap / Wireshark / tcpdump)", "Hardware diagnostics report", "Install hardware diagnostic utilities", "Developer tools (OpenCode / Hex / pnpm / Bun / Helix / gh)"}
+		for index, item := range items {
+			if index == cursor { fmt.Printf("  %s❯  %s%s\n", cyan, item, reset) } else { fmt.Printf("     %s\n", item) }
+		}
+		fmt.Printf("\n  %sSecurity tools are intended only for systems and networks you are authorized to test.%s\n", muted, reset)
+		fmt.Printf("  %sEnter Select   q Back%s\n", muted, reset)
+
+	case "toolbox-preview":
+		fmt.Printf("  %sTOOLBOX INSTALLATION REVIEW%s\n\n", cyan, reset)
+		switch toolboxAction {
+		case "virtualization", "security", "hardware":
+			bundleName := toolboxAction
+			plan, err := toolbox.Plan(bundleName, manager.Kind)
+			if err != nil {
+				fmt.Printf("  %sUnable to create package plan: %v%s\n", red, err, reset)
+			} else {
+				fmt.Printf("  Package manager: %s\n  Packages: %s\n", manager.Kind, strings.Join(plan.Packages, ", "))
+				if len(plan.Unsupported) > 0 { fmt.Printf("  %sUnavailable mappings: %s%s\n", muted, strings.Join(plan.Unsupported, ", "), reset) }
+			}
+			if toolboxAction == "virtualization" { fmt.Printf("\n  %sEnables libvirt and may add your user to libvirt/kvm groups. Log out and back in afterward.%s\n", muted, reset) }
+			if toolboxAction == "security" { fmt.Printf("\n  %sOnly scan hosts and networks you own or have explicit permission to assess.%s\n", muted, reset) }
+		case "devtools":
+			fmt.Println("  Installs terminal tools, Helix, GitHub CLI, pnpm, Bun, OpenCode CLI and Hex.")
+			fmt.Printf("  %sDownloads official user-level installers for runtime tools; native packages may ask for administrator access.%s\n", muted, reset)
+		}
+		fmt.Printf("\n  %sPress y to install   n to go back%s\n", cyan, reset)
 
 	case "setup":
 		fmt.Printf("  %sGUIDED DEVELOPER SETUP%s\n", cyan, reset)
