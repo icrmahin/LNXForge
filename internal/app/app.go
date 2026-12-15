@@ -17,6 +17,7 @@ import (
 	"github.com/icrmahin/LNXForge/internal/themes"
 	"github.com/icrmahin/LNXForge/internal/tui"
 	"github.com/icrmahin/LNXForge/internal/workstation"
+	"github.com/icrmahin/LNXForge/internal/toolbox"
 )
 
 func Run(version string, args []string) int {
@@ -63,6 +64,16 @@ func Run(version string, args []string) int {
 		return runDebloat(args[1:], manager)
 	case "sdk":
 		return runSDK(args[1:])
+	case "vm", "virtualization":
+		return runVM(args[1:], manager)
+	case "security":
+		return runSecurity(args[1:], manager)
+	case "hardware":
+		return runHardware(args[1:], manager)
+	case "desktop":
+		return runDesktop(args[1:], info, manager)
+	case "devtools":
+		return runDevtools(args[1:], manager)
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown command: %s\n\n", args[0])
 		printHelp()
@@ -106,6 +117,17 @@ Usage:
   lnxforge sdk emulator create [PROFILE]
   lnxforge sdk emulator list
   lnxforge sdk emulator start <NAME>
+  lnxforge vm setup                Install and configure QEMU / KVM / libvirt
+  lnxforge vm doctor               Check virtualization support
+  lnxforge security install        Install the authorized security-lab toolkit
+  lnxforge hardware check          Inspect CPU, memory, storage, PCI and USB
+  lnxforge hardware install-tools  Install optional hardware diagnostics
+  lnxforge desktop status          Show desktop customization support
+  lnxforge desktop install-tools   Install GNOME Tweaks and Extension Manager
+  lnxforge desktop themes ...      Manage GTK theme packs
+  lnxforge devtools list           List developer utilities
+  lnxforge devtools install NAME   Install pnpm, Bun, OpenCode, Hex, Helix or GitHub CLI
+  lnxforge devtools install-all    Install the complete developer utility set
   lnxforge version                 Print version
   lnxforge help                    Show this help
 
@@ -491,4 +513,166 @@ func optionalMessage(err error, success, failure string) string {
 func valueOrUnknown(value string) string {
 	if strings.TrimSpace(value) == "" { return "Unknown" }
 	return value
+}
+
+
+
+func runVM(args []string, manager pkgmgr.Manager) int {
+	action := "doctor"
+	if len(args) > 0 { action = args[0] }
+	switch action {
+	case "doctor", "check", "status":
+		fmt.Print(toolbox.VirtualizationReport())
+		return 0
+	case "setup", "install":
+		plan, err := toolbox.Plan("virtualization", manager.Kind)
+		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		fmt.Println("LNXForge · QEMU / KVM virtualization setup")
+		fmt.Println("Packages:", strings.Join(plan.Packages, ", "))
+		if len(plan.Unsupported) > 0 { fmt.Println("Not mapped:", strings.Join(plan.Unsupported, ", ")) }
+		fmt.Println("This installs a local VM hypervisor and enables the libvirt service.")
+		fmt.Println("Your account may be added to the libvirt/kvm groups; log out and back in afterward.")
+		if !confirm("Continue? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := manager.Install(plan.Packages); err != nil { fmt.Fprintf(os.Stderr, "Package installation failed: %v\n", err); return 1 }
+		if err := toolbox.ConfigureVirtualization(); err != nil {
+			fmt.Fprintf(os.Stderr, "Packages installed, but virtualization configuration needs attention: %v\n", err)
+			fmt.Println("Run 'lnx vm doctor' after fixing the service or group configuration.")
+			return 1
+		}
+		fmt.Println("Virtualization packages installed and libvirt configured.")
+		fmt.Println("Log out and back in before opening Virtual Machine Manager.")
+		return 0
+	default:
+		fmt.Fprintln(os.Stderr, "Usage: lnx vm setup|doctor")
+		return 2
+	}
+}
+
+func runSecurity(args []string, manager pkgmgr.Manager) int {
+	action := "list"
+	if len(args) > 0 { action = args[0] }
+	switch action {
+	case "list":
+		bundle, _ := toolbox.FindBundle("security")
+		fmt.Println("LNXForge · Authorized security lab")
+		fmt.Println(bundle.Description)
+		plan, err := toolbox.Plan("security", manager.Kind)
+		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		fmt.Println("Packages:", strings.Join(plan.Packages, ", "))
+		if len(plan.Unsupported) > 0 { fmt.Println("Not mapped:", strings.Join(plan.Unsupported, ", ")) }
+		fmt.Println("Use these tools only on systems and networks you own or have explicit permission to assess.")
+		return 0
+	case "install", "setup":
+		plan, err := toolbox.Plan("security", manager.Kind)
+		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		fmt.Println("LNXForge · Authorized security lab installation")
+		fmt.Println("Packages:", strings.Join(plan.Packages, ", "))
+		if len(plan.Unsupported) > 0 { fmt.Println("Not mapped:", strings.Join(plan.Unsupported, ", ")) }
+		fmt.Println("This toolkit includes network discovery and packet-analysis utilities.")
+		fmt.Println("Use it only on systems and networks you own or are explicitly authorized to test.")
+		if !confirm("Install these tools? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := manager.Install(plan.Packages); err != nil { fmt.Fprintf(os.Stderr, "Security tools installation failed: %v\n", err); return 1 }
+		fmt.Println("Security lab tools installed.")
+		return 0
+	case "doctor", "check":
+		fmt.Println("LNXForge · Security tool availability")
+		for _, name := range []string{"nmap", "tshark", "wireshark", "tcpdump", "traceroute", "whois", "dig", "nc"} {
+			path, err := exec.LookPath(name)
+			if err == nil { fmt.Printf("[ OK ] %-14s %s\n", name, path) } else { fmt.Printf("[MISS] %s\n", name) }
+		}
+		return 0
+	default:
+		fmt.Fprintln(os.Stderr, "Usage: lnx security list|install|doctor")
+		return 2
+	}
+}
+
+func runHardware(args []string, manager pkgmgr.Manager) int {
+	action := "check"
+	if len(args) > 0 { action = args[0] }
+	switch action {
+	case "check", "doctor", "status":
+		fmt.Print(toolbox.HardwareReport())
+		return 0
+	case "install-tools", "install":
+		plan, err := toolbox.Plan("hardware", manager.Kind)
+		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+		fmt.Println("LNXForge · Hardware utility installation")
+		fmt.Println("Packages:", strings.Join(plan.Packages, ", "))
+		if len(plan.Unsupported) > 0 { fmt.Println("Not mapped:", strings.Join(plan.Unsupported, ", ")) }
+		fmt.Println("These are diagnostic utilities; they do not modify firmware or storage.")
+		if !confirm("Install hardware utilities? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := manager.Install(plan.Packages); err != nil { fmt.Fprintf(os.Stderr, "Hardware tools installation failed: %v\n", err); return 1 }
+		fmt.Println("Hardware utilities installed. Run 'lnx hardware check' again.")
+		return 0
+	default:
+		fmt.Fprintln(os.Stderr, "Usage: lnx hardware check|install-tools")
+		return 2
+	}
+}
+
+func runDesktop(args []string, info system.Info, manager pkgmgr.Manager) int {
+	action := "status"
+	if len(args) > 0 { action = args[0] }
+	switch action {
+	case "status", "check":
+		fmt.Printf("LNXForge · Desktop customization\nDesktop: %s\n", info.Desktop)
+		fmt.Println("GTK theme packs:")
+		for _, theme := range themes.Catalog() { fmt.Printf("  %-12s %s — %s\n", theme.ID, theme.Name, theme.Style) }
+		if strings.Contains(strings.ToLower(info.Desktop), "gnome") {
+			fmt.Println("GNOME Tweaks and Extension Manager: supported")
+		} else {
+			fmt.Println("GNOME Tweaks: not applicable to this detected desktop.")
+		}
+		fmt.Println("Manage GTK packs with: lnx desktop themes list|install|apply")
+		return 0
+	case "install-tools", "tools":
+		fmt.Printf("Desktop detected: %s\n", info.Desktop)
+		if !confirm("Install GNOME Tweaks and the Extension Manager? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := toolbox.InstallDesktopTools(info, manager); err != nil { fmt.Fprintf(os.Stderr, "Desktop utilities installation failed: %v\n", err); return 1 }
+		fmt.Println("GNOME desktop utilities installed.")
+		return 0
+	case "themes":
+		return runThemes(args[1:], info, manager)
+	default:
+		fmt.Fprintln(os.Stderr, "Usage: lnx desktop status|install-tools|themes list|install|apply")
+		return 2
+	}
+}
+
+func runDevtools(args []string, manager pkgmgr.Manager) int {
+	action := "list"
+	if len(args) > 0 { action = args[0] }
+	switch action {
+	case "list":
+		fmt.Println("LNXForge · Developer utilities")
+		fmt.Println("  pnpm       Official JavaScript package manager installer")
+		fmt.Println("  bun        Official Bun runtime installer")
+		fmt.Println("  opencode   Official OpenCode terminal coding agent")
+		fmt.Println("  hex        Official Hex local voice-dictation app")
+		fmt.Println("  helix      Native Helix terminal editor package")
+		fmt.Println("  github-cli GitHub CLI (gh)")
+		fmt.Println("  terminal   Zsh, plugins, fzf, ripgrep, fd, bat and jq")
+		fmt.Println("  developer  GitHub CLI and Rust Analyzer")
+		fmt.Println("\nInstall one: lnx devtools install NAME")
+		fmt.Println("Install all: lnx devtools install-all")
+		return 0
+	case "install":
+		if len(args) < 2 { fmt.Fprintln(os.Stderr, "Usage: lnx devtools install <pnpm|bun|opencode|hex|helix|github-cli|terminal|developer>"); return 2 }
+		fmt.Printf("Installing developer tool: %s\n", args[1])
+		if !confirm("Continue? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := toolbox.InstallDeveloperTool(args[1], manager); err != nil { fmt.Fprintf(os.Stderr, "Developer tool installation failed: %v\n", err); return 1 }
+		fmt.Printf("%s installed or configured.\n", args[1])
+		return 0
+	case "install-all", "all":
+		fmt.Println("This installs terminal utilities, GitHub CLI, Rust Analyzer, Helix, pnpm, Bun, OpenCode CLI and Hex.")
+		fmt.Println("The runtime installers are downloaded only from their official HTTPS endpoints.")
+		if !confirm("Install the complete developer utility set? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := toolbox.InstallAllDeveloperTools(manager); err != nil { fmt.Fprintf(os.Stderr, "Developer setup stopped: %v\n", err); return 1 }
+		fmt.Println("Developer utility setup completed.")
+		return 0
+	default:
+		fmt.Fprintln(os.Stderr, "Usage: lnx devtools list|install <NAME>|install-all")
+		return 2
+	}
 }
