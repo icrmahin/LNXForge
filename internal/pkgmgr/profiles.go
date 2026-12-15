@@ -34,6 +34,14 @@ var packageCatalog = map[string]packageDefinition{
 	"podman": {Label: "Podman", Names: map[string][]string{"apt": {"podman"}, "dnf": {"podman"}, "pacman": {"podman"}, "zypper": {"podman"}}},
 	"ripgrep": {Label: "ripgrep", Names: map[string][]string{"apt": {"ripgrep"}, "dnf": {"ripgrep"}, "pacman": {"ripgrep"}, "zypper": {"ripgrep"}}},
 	"fzf": {Label: "fzf", Names: map[string][]string{"apt": {"fzf"}, "dnf": {"fzf"}, "pacman": {"fzf"}, "zypper": {"fzf"}}},
+	"flatpak": {Label: "Flatpak", Names: map[string][]string{"apt": {"flatpak"}, "dnf": {"flatpak"}, "pacman": {"flatpak"}, "zypper": {"flatpak"}}},
+	"sassc": {Label: "Sass compiler", Names: map[string][]string{"apt": {"sassc"}, "dnf": {"sassc"}, "pacman": {"sassc"}, "zypper": {"sassc"}}},
+	"theme-build": {Label: "GTK theme build dependencies", Names: map[string][]string{
+		"apt": {"sassc", "libglib2.0-dev", "libxml2-utils", "gtk2-engines-murrine"},
+		"dnf": {"sassc", "glib2-devel", "libxml2", "gtk-murrine-engine"},
+		"pacman": {"sassc", "glib2", "gtk-engine-murrine"},
+		"zypper": {"sassc", "glib2-devel", "libxml2-tools", "gtk2-engine-murrine"},
+	}},
 }
 
 var profiles = []Profile{
@@ -63,12 +71,16 @@ type Plan struct {
 func BuildPlan(profileIDs []string, manager string) Plan {
 	selected := make(map[string]bool, len(profileIDs))
 	for _, id := range profileIDs { selected[id] = true }
-	logical := make(map[string]bool)
+	var keys []string
 	for _, profile := range profiles {
-		if selected[profile.ID] {
-			for _, key := range profile.Packages { logical[key] = true }
-		}
+		if selected[profile.ID] { keys = append(keys, profile.Packages...) }
 	}
+	return buildLogicalPlan(keys, manager)
+}
+
+func buildLogicalPlan(logicalKeys []string, manager string) Plan {
+	logical := make(map[string]bool)
+	for _, key := range logicalKeys { logical[key] = true }
 	keys := make([]string, 0, len(logical))
 	for key := range logical { keys = append(keys, key) }
 	sort.Strings(keys)
@@ -84,13 +96,18 @@ func BuildPlan(profileIDs []string, manager string) Plan {
 		}
 		plan.Descriptions = append(plan.Descriptions, definition.Label)
 		for _, name := range names {
-			if !seenPackages[name] {
-				seenPackages[name] = true
-				plan.Packages = append(plan.Packages, name)
-			}
+			if !seenPackages[name] { seenPackages[name] = true; plan.Packages = append(plan.Packages, name) }
 		}
 	}
 	sort.Strings(plan.Packages)
 	sort.Strings(plan.Unsupported)
 	return plan
+}
+
+func ResolvePackages(keys []string, manager string) Plan {
+	return buildLogicalPlan(keys, manager)
+}
+
+func ThemeBuildDependencies(manager string) []string {
+	return BuildPlan([]string{"theme-build"}, manager).Packages
 }
