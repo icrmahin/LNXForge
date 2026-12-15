@@ -29,12 +29,13 @@ See [Installation](docs/INSTALLATION.md) for pinned versions, custom install pat
 ## What it does
 
 - **Developer stacks:** essentials, JavaScript/TypeScript, Next.js/React, Expo/React Native, Python, Rust, Go, Flutter/Android and Containers/DevOps.
-- **Application catalog:** Firefox, Brave, Chromium, Chrome, Vivaldi, Visual Studio Code, VSCodium, Zed, Neovim, Sublime Text and Obsidian via per-user Flathub installs.
-- **GTK themes:** Yaru, WhiteSur and Fluent on supported desktop environments.
+- **Workstation toolbox:** QEMU/KVM virtualization, an authorized network-security lab, hardware diagnostics and developer utilities.
+- **Application catalog:** browsers, editors, graphics, office, communication, media and desktop utilities via per-user Flathub installs. Install individual apps or the entire catalog.
+- **Desktop customization:** Yaru, WhiteSur and Fluent GTK themes; GNOME Tweaks and Extension Manager on GNOME.
 - **Software cleanup:** conservative orphan-package scanning and explicit, reviewed removals.
 - **Workstation profiles:** save, export, import and apply reusable JSON workstation manifests.
 - **SDK automation:** install and manage Flutter stable, Google Android command-line tools, Android SDK packages and emulators.
-- **System diagnostics:** identify distribution, desktop, shell, architecture and package manager.
+- **System and hardware diagnostics:** identify distribution, desktop, shell, architecture, package manager, CPU, memory, storage, PCI/USB devices and optional sensors.
 
 ## Supported Linux package managers
 
@@ -56,7 +57,13 @@ Desktop and shell detection are independent of package-manager selection. The te
 | `lnxforge system` | Show detected system details |
 | `lnxforge doctor` | Run environment diagnostics |
 | `lnxforge update` | Preview and confirm native OS package updates |
-| `lnxforge apps ...` | Manage catalog Flatpak applications |
+| `lnxforge apps ...` / `lnx software ...` | Manage catalog Flatpak applications |
+| `lnx apps install-all` | Install every catalog application from Flathub |
+| `lnx vm setup` / `lnx vm doctor` | Configure and inspect QEMU/KVM virtualization |
+| `lnx security install` | Install authorized network-analysis tools |
+| `lnx hardware check` / `install-tools` | Inspect hardware and install diagnostic utilities |
+| `lnx desktop ...` | Inspect desktop support, install GNOME tools and manage themes |
+| `lnx devtools ...` | Install OpenCode, Hex, pnpm, Bun, Helix, GitHub CLI and terminal utilities |
 | `lnxforge themes ...` | Install and apply GTK theme packs |
 | `lnxforge debloat ...` | Scan and remove reviewed cleanup candidates |
 | `lnxforge profile ...` | Manage workstation profiles |

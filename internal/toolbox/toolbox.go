@@ -317,7 +317,23 @@ func runOfficialInstaller(source, shell string) error {
 	if err != nil {
 		return fmt.Errorf("creating installer request: %w", err)
 	}
-	client := &http.Client{Timeout: 2 * time.Minute}
+	allowedHosts["bun.sh"] = true
+	allowedHosts["raw.githubusercontent.com"] = true
+	allowedHosts["github.com"] = true
+	allowedHosts["release-assets.githubusercontent.com"] = true
+	allowedHosts["objects.githubusercontent.com"] = true
+	client := &http.Client{
+		Timeout: 2 * time.Minute,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if !allowedHosts[req.URL.Hostname()] {
+				return fmt.Errorf("refusing official-installer redirect to untrusted host %q", req.URL.Hostname())
+			}
+			if len(via) >= 5 {
+				return errors.New("too many redirects while downloading official installer")
+			}
+			return nil
+		},
+	}
 	response, err := client.Do(request)
 	if err != nil {
 		return fmt.Errorf("downloading official installer from %s: %w", parsed.Hostname(), err)

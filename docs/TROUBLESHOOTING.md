@@ -65,6 +65,22 @@ Profile application performs a complete preflight, then executes steps sequentia
 
 An import will not overwrite an existing profile. Choose a new profile name or explicitly delete the old profile before importing again.
 
+## Virtual machine setup fails
+
+Confirm virtualization is enabled in UEFI/BIOS and that `/dev/kvm` exists. After LNXForge adds your account to `libvirt` or `kvm`, log out and back in. Check `lnx vm doctor` and verify the libvirt service is active.
+
+## OpenCode Desktop does not appear in the application menu
+
+LNXForge installs the AppImage and creates a per-user launcher under `~/.local/share/applications`. Check that `~/.local/opt/opencode-desktop/opencode-desktop.AppImage` exists, and refresh the desktop session or log out and back in. The AppImage is verified against the SHA-256 digest published in the official GitHub release metadata.
+
+## Hardware tools are missing
+
+Run `lnx hardware check` to see which commands are available. Install the supported diagnostic package bundle with `lnx hardware install-tools`. Sensor readings depend on kernel drivers and hardware support; an unavailable reading does not prove hardware failure.
+
+## Security lab tools
+
+Install with `lnx security install`. Only use network discovery or packet analysis on systems and networks you own or have explicit authorization to assess. Some Wireshark capture features require additional group or capability configuration by your distribution.
+
 ## Flutter or Android SDK installation fails
 
 Check connectivity, available disk space and write access to your home directory. Flutter's archive checksum is verified against Google's release manifest. Android SDK package installation uses Google's command-line tools.

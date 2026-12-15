@@ -126,7 +126,7 @@ Usage:
   lnxforge desktop install-tools   Install GNOME Tweaks and Extension Manager
   lnxforge desktop themes ...      Manage GTK theme packs
   lnxforge devtools list           List developer utilities
-  lnxforge devtools install NAME   Install pnpm, Bun, OpenCode, Hex, Helix or GitHub CLI
+  lnxforge devtools install NAME   Install pnpm, Bun, OpenCode CLI/Desktop, Hex, Helix or GitHub CLI
   lnxforge devtools install-all    Install the complete developer utility set
   lnxforge version                 Print version
   lnxforge help                    Show this help
@@ -649,6 +649,7 @@ func runDevtools(args []string, manager pkgmgr.Manager) int {
 		fmt.Println("  pnpm       Official JavaScript package manager installer")
 		fmt.Println("  bun        Official Bun runtime installer")
 		fmt.Println("  opencode   Official OpenCode terminal coding agent")
+		fmt.Println("  opencode-desktop Official OpenCode Desktop AppImage (SHA-256 verified)")
 		fmt.Println("  hex        Official Hex local voice-dictation app")
 		fmt.Println("  helix      Native Helix terminal editor package")
 		fmt.Println("  github-cli GitHub CLI (gh)")
@@ -658,14 +659,14 @@ func runDevtools(args []string, manager pkgmgr.Manager) int {
 		fmt.Println("Install all: lnx devtools install-all")
 		return 0
 	case "install":
-		if len(args) < 2 { fmt.Fprintln(os.Stderr, "Usage: lnx devtools install <pnpm|bun|opencode|hex|helix|github-cli|terminal|developer>"); return 2 }
+		if len(args) < 2 { fmt.Fprintln(os.Stderr, "Usage: lnx devtools install <pnpm|bun|opencode|opencode-desktop|hex|helix|github-cli|terminal|developer>"); return 2 }
 		fmt.Printf("Installing developer tool: %s\n", args[1])
 		if !confirm("Continue? [y/N] ") { fmt.Println("Cancelled."); return 0 }
 		if err := toolbox.InstallDeveloperTool(args[1], manager); err != nil { fmt.Fprintf(os.Stderr, "Developer tool installation failed: %v\n", err); return 1 }
 		fmt.Printf("%s installed or configured.\n", args[1])
 		return 0
 	case "install-all", "all":
-		fmt.Println("This installs terminal utilities, GitHub CLI, Rust Analyzer, Helix, pnpm, Bun, OpenCode CLI and Hex.")
+		fmt.Println("This installs terminal utilities, GitHub CLI, Rust Analyzer, Helix, pnpm, Bun, OpenCode CLI + Desktop, and Hex.")
 		fmt.Println("The runtime installers are downloaded only from their official HTTPS endpoints.")
 		if !confirm("Install the complete developer utility set? [y/N] ") { fmt.Println("Cancelled."); return 0 }
 		if err := toolbox.InstallAllDeveloperTools(manager); err != nil { fmt.Fprintf(os.Stderr, "Developer setup stopped: %v\n", err); return 1 }

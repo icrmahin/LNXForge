@@ -58,6 +58,16 @@ lnxforge apps remove org.mozilla.firefox
 
 Use IDs shown by `apps list`; arbitrary IDs outside the catalog are not accepted. Flatpak must be installed and available. The Flathub Visual Studio Code package is a community repackaging, not a Microsoft-supported distribution. Removing an app retains its Flatpak data by default.
 
+Install the entire catalog (review the list first; this can consume substantial disk space):
+
+```sh
+lnx apps install-all
+# equivalent alias:
+lnx software install-all
+```
+
+In the TUI application catalog, press `l` to select every entry, then `s` to review the install plan.
+
 ## GTK themes
 
 ```sh
@@ -150,6 +160,64 @@ Google's Android command-line tools and SDK are installed per-user. The SDK defa
 Bash, Zsh and Fish startup files receive an idempotent LNXForge-managed environment block. Flutter is configured to use the Android SDK when both are installed.
 
 Linux emulator acceleration requires KVM. Check that hardware virtualization is enabled and that your user can access `/dev/kvm`; without KVM, performance can be poor or startup can fail. Emulator images and SDK downloads require network access and disk space.
+
+## Workstation toolbox
+
+### Virtual machines
+
+```sh
+lnx vm doctor
+lnx vm setup
+```
+
+Installs QEMU/KVM, libvirt, Virtual Machine Manager and UEFI firmware using the detected native package manager. The setup enables the available libvirt service and may add your account to the `libvirt` and `kvm` groups. Log out and back in after group changes. Hardware virtualization must be enabled in firmware; `/dev/kvm` must be available for acceleration.
+
+### Authorized security lab
+
+```sh
+lnx security list
+lnx security doctor
+lnx security install
+```
+
+Installs Nmap, Wireshark, tcpdump, traceroute, whois, DNS utilities and netcat. These are network discovery and packet-analysis tools. Use them only on systems and networks you own or have explicit permission to assess.
+
+### Hardware diagnostics
+
+```sh
+lnx hardware check
+lnx hardware install-tools
+```
+
+The report checks CPU, memory, block storage, PCI and USB inventory. Optional tools include `inxi`, `sensors`, `smartctl`, `nvme`, `fwupdmgr`, Vulkan diagnostics and `nvidia-smi`. Installation adds inspection utilities; it does not flash firmware, change storage or run destructive disk tests.
+
+### Desktop customization
+
+```sh
+lnx desktop status
+lnx desktop themes list
+lnx desktop themes install whitesur
+lnx desktop install-tools
+```
+
+Theme packs customize GTK applications. GNOME Tweaks and Extension Manager are available only when GNOME is detected. This does not automatically replace KDE Plasma, panels, docks, icon themes or wallpapers.
+
+### Developer utilities
+
+```sh
+lnx devtools list
+lnx devtools install opencode
+lnx devtools install opencode-desktop
+lnx devtools install hex
+lnx devtools install pnpm
+lnx devtools install bun
+lnx devtools install helix
+lnx devtools install-all
+```
+
+OpenCode CLI and OpenCode Desktop use the official OpenCode release channels. Desktop is installed as a per-user AppImage under `~/.local/opt/opencode-desktop`; its SHA-256 digest is checked against GitHub release metadata before installation. Hex uses Anoma's official Linux installer. pnpm and Bun use their official installer scripts. Helix and GitHub CLI use distribution packages. The complete bundle also installs Zsh, autosuggestions, syntax highlighting, Fastfetch where mapped, fzf, ripgrep, fd, bat, jq and Rust Analyzer.
+
+The full developer bundle installs several tools sequentially. If one installer fails, the command stops and reports which tool failed; tools installed earlier remain installed.
 
 ## Operating-system updates
 

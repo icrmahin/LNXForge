@@ -15,6 +15,7 @@ internal/themes/       Optional GTK theme catalog and desktop adapters
 internal/debloat/      Read-only cleanup inventory and selected removal
 internal/profile/      Versioned, portable JSON profile storage
 internal/sdk/          Flutter and Google Android CLI / SDK automation
+internal/toolbox/      Virtualization, authorized security, hardware and developer tool installers
 internal/tui/          Keyboard-driven workstation control center
 install.sh             Release binary bootstrap installer
 .github/workflows/     CI and tagged cross-architecture releases
@@ -29,6 +30,7 @@ install.sh             Release binary bootstrap installer
 - **Themes:** Yaru uses native package mappings; WhiteSur and Fluent use upstream source archives pinned to commit IDs. The module styles GTK applications on supported desktop environments; it does not replace a shell, panel or dock.
 - **Debloat:** scan native orphan/unneeded packages and list installed Flatpaks for manual review. Simulate native package removal before confirmation, rescan selected candidates immediately before removal, and retain Flatpak app data by default.
 - **SDK manager:** download Flutter stable using its published SHA-256, install Google's Android CLI per-user, manage a dedicated Android SDK directory, and update Bash/Zsh/Fish environment files using a managed block.
+- **Workstation toolbox:** translate VM, security-lab, hardware and terminal bundles into native packages. Third-party developer installers are downloaded over HTTPS from allow-listed official origins. OpenCode Desktop is installed as a per-user AppImage after SHA-256 verification against the official GitHub release metadata.
 
 ## Native package adapters
 
@@ -54,6 +56,7 @@ Desktop and shell detection are independent of these adapters. LNXForge's TUI wo
 
 - Orphan detection depends on package-manager query support; DNF may require `repoquery`.
 - GTK theme packs do not configure KDE Plasma's native theme, icons or shell.
+- Hardware inventory is diagnostic only; it does not run destructive disk tests or flash firmware. Security tooling is for authorized targets only.
 - Shell preferences are stored in profiles, but login-shell switching is not automated.
 - Profile application is sequential and cannot roll back completed installations.
 - User-level runtime managers such as pnpm and Bun, wallpaper catalogs and desktop-specific shell packs remain future modules.
