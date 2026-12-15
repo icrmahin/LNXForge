@@ -109,5 +109,5 @@ func ResolvePackages(keys []string, manager string) Plan {
 }
 
 func ThemeBuildDependencies(manager string) []string {
-	return BuildPlan([]string{"theme-build"}, manager).Packages
+	return ResolvePackages([]string{"theme-build"}, manager).Packages
 }
