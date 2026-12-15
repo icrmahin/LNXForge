@@ -114,3 +114,23 @@ func wrap(action string, err error) error {
 	if err != nil { return fmt.Errorf("%s: %w", action, err) }
 	return nil
 }
+
+func (m Manager) RemovePackages(packages []string) error {
+	if !m.Available() { return errors.New("no supported package manager is available") }
+	if len(packages) == 0 { return errors.New("no packages were selected for removal") }
+	args := append([]string{}, packages...)
+	switch m.Kind {
+	case "apt":
+		args = append([]string{"remove", "-y"}, args...)
+	case "dnf":
+		args = append([]string{"remove", "-y"}, args...)
+	case "pacman":
+		args = append([]string{"-R", "--noconfirm"}, args...)
+	case "zypper":
+		args = append([]string{"--non-interactive", "remove", "-y"}, args...)
+	default:
+		return fmt.Errorf("removal is not supported for package manager %q", m.Kind)
+	}
+	if err := m.run(m.Path, args...); err != nil { return fmt.Errorf("removing selected packages: %w", err) }
+	return nil
+}
