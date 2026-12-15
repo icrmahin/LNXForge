@@ -74,6 +74,9 @@ func detectPackageManager(id, idLike string) (string, string) {
 		"dnf": {"fedora", "rhel", "centos", "rocky", "almalinux", "ol"},
 		"pacman": {"arch", "manjaro", "endeavouros"},
 		"zypper": {"opensuse", "opensuse-leap", "opensuse-tumbleweed", "suse"},
+		"apk": {"alpine"},
+		"xbps": {"void", "voidlinux"},
+		"eopkg": {"solus"},
 	}
 	for manager, supported := range preferred {
 		for _, candidate := range ids {
@@ -84,10 +87,14 @@ func detectPackageManager(id, idLike string) (string, string) {
 			}
 		}
 	}
-	for _, manager := range []string{"apt-get", "dnf", "dnf5", "pacman", "zypper"} {
+	for _, manager := range []string{"apt-get", "nala", "dnf", "dnf5", "pacman", "zypper", "apk", "xbps-install", "eopkg"} {
 		if path, err := exec.LookPath(manager); err == nil {
 			name := manager
-			if manager == "apt-get" { name = "apt" } else if manager == "dnf5" { name = "dnf" }
+			switch manager {
+			case "apt-get", "nala": name = "apt"
+			case "dnf5": name = "dnf"
+			case "xbps-install": name = "xbps"
+			}
 			return name, path
 		}
 	}
@@ -95,11 +102,18 @@ func detectPackageManager(id, idLike string) (string, string) {
 }
 
 func lookUpManager(manager string) (string, error) {
-	if manager == "dnf" {
+	switch manager {
+	case "dnf":
 		if path, err := exec.LookPath("dnf"); err == nil { return path, nil }
 		return exec.LookPath("dnf5")
+	case "apt":
+		if path, err := exec.LookPath("apt-get"); err == nil { return path, nil }
+		return exec.LookPath("nala")
+	case "xbps":
+		return exec.LookPath("xbps-install")
+	default:
+		return exec.LookPath(manager)
 	}
-	return exec.LookPath(manager)
 }
 
 func normalizeDesktop(value string) string {

@@ -36,6 +36,9 @@ func (m Manager) UpdatePreview() string {
 	case "dnf": commands = [][]string{{m.Path, "upgrade", "-y"}}
 	case "pacman": commands = [][]string{{m.Path, "-Syu", "--noconfirm"}}
 	case "zypper": commands = [][]string{{m.Path, "--non-interactive", "refresh"}, {m.Path, "--non-interactive", "update", "-y"}}
+	case "apk": commands = [][]string{{m.Path, "update"}, {m.Path, "upgrade"}}
+	case "xbps": commands = [][]string{{m.Path, "-Syu"}}
+	case "eopkg": commands = [][]string{{m.Path, "upgrade", "-y"}}
 	default: return "No supported package manager detected."
 	}
 	var rendered []string
@@ -48,11 +51,15 @@ func (m Manager) UpdatePreview() string {
 func (m Manager) Install(packages []string) error {
 	if !m.Available() { return errors.New("no supported package manager is available") }
 	if len(packages) == 0 { return errors.New("there are no installable packages in this selection") }
-	if m.Kind == "apt" {
+	switch m.Kind {
+	case "apt":
 		if err := m.run(m.Path, "update"); err != nil { return fmt.Errorf("refreshing APT package metadata: %w", err) }
-	}
-	if m.Kind == "zypper" {
+	case "zypper":
 		if err := m.run(m.Path, "--non-interactive", "refresh"); err != nil { return fmt.Errorf("refreshing Zypper repositories: %w", err) }
+	case "apk":
+		if err := m.run(m.Path, "update"); err != nil { return fmt.Errorf("refreshing APK repositories: %w", err) }
+	case "xbps":
+		if err := m.run(m.Path, "-S"); err != nil { return fmt.Errorf("synchronizing XBPS repositories: %w", err) }
 	}
 	if err := m.run(m.Path, m.installArgs(packages)...); err != nil {
 		return fmt.Errorf("installing packages: %w", err)
@@ -73,6 +80,13 @@ func (m Manager) Update() error {
 	case "zypper":
 		if err := m.run(m.Path, "--non-interactive", "refresh"); err != nil { return fmt.Errorf("refreshing Zypper repositories: %w", err) }
 		return wrap("upgrading system packages", m.run(m.Path, "--non-interactive", "update", "-y"))
+	case "apk":
+		if err := m.run(m.Path, "update"); err != nil { return fmt.Errorf("refreshing APK repositories: %w", err) }
+		return wrap("upgrading system packages", m.run(m.Path, "upgrade"))
+	case "xbps":
+		return wrap("upgrading system packages", m.run(m.Path, "-Syu"))
+	case "eopkg":
+		return wrap("upgrading system packages", m.run(m.Path, "upgrade", "-y"))
 	default: return fmt.Errorf("unsupported package manager: %s", m.Kind)
 	}
 }
@@ -86,20 +100,34 @@ func (m Manager) installArgs(packages []string) []string {
 		// Arch requires a full upgrade alongside installs to avoid unsupported partial upgrades.
 		args = append(args, "-Syu", "--needed", "--noconfirm")
 	case "zypper": args = append(args, "--non-interactive", "install", "-y")
+	case "apk": args = append(args, "add", "--no-cache")
+	case "xbps": args = append(args, "install", "-Sy")
+	case "eopkg": args = append(args, "install", "-y")
 	}
 	return append(args, packages...)
 }
 
 func (m Manager) run(name string, args ...string) error {
+	return m.runProgram(name, args...)
+}
+
+func (m Manager) runProgram(program string, args ...string) error {
+	path, err := exec.LookPath(program)
+	if err != nil && strings.ContainsRune(program, os.PathSeparator) {
+		path = program
+		err = nil
+	}
+	if err != nil {
+		return fmt.Errorf("locating %s: %w", program, err)
+	}
 	prefix := m.privilegePrefix()
 	if len(prefix) > 0 {
-		name = prefix[0]
-		args = append(prefix[1:], append([]string{m.Path}, args...)...)
-	} else { name = m.Path }
-	command := exec.Command(name, args...)
-	command.Stdin = os.Stdin
-	command.Stdout = os.Stdout
-	command.Stderr = os.Stderr
+		command := exec.Command(prefix[0], append(prefix[1:], append([]string{path}, args...)...)...)
+		command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
+		return command.Run()
+	}
+	command := exec.Command(path, args...)
+	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return command.Run()
 }
 
@@ -172,6 +200,12 @@ func (m Manager) RemovePackages(packages []string) error {
 		args = append([]string{"-R", "--noconfirm"}, args...)
 	case "zypper":
 		args = append([]string{"--non-interactive", "remove", "-y"}, args...)
+	case "apk":
+		args = append([]string{"del"}, args...)
+	case "xbps":
+		return wrap("removing selected packages", m.runProgram("xbps-remove", append([]string{"-R"}, args...)...))
+	case "eopkg":
+		args = append([]string{"remove", "-y"}, args...)
 	default:
 		return fmt.Errorf("removal is not supported for package manager %q", m.Kind)
 	}
