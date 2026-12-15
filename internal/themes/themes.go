@@ -37,16 +37,33 @@ func Catalog() []Theme {
 	return result
 }
 
-func Install(id string, info system.Info, manager pkgmgr.Manager) error {
-	var selected Theme
+func ValidateInstall(id string, info system.Info, manager pkgmgr.Manager) error {
 	found := false
 	for _, theme := range catalog {
-		if theme.ID == id { selected, found = theme, true; break }
+		if theme.ID == id { found = true; break }
 	}
 	if !found { return fmt.Errorf("unknown theme %q", id) }
+	if err := requireGTKDesktop(info.Desktop); err != nil { return err }
+	if id == "yaru" {
+		switch manager.Kind {
+		case "apt", "dnf":
+			return nil
+		case "pacman":
+			if _, err := exec.LookPath("yay"); err == nil { return nil }
+			if _, err := exec.LookPath("paru"); err == nil { return nil }
+			return errors.New("Yaru on Arch requires an installed AUR helper (yay or paru)")
+		default:
+			return fmt.Errorf("Yaru is not mapped to a verified package for %q", manager.Kind)
+		}
+	}
+	return nil
+}
 
-	if err := requireGTKDesktop(info.Desktop); err != nil {
-		return err
+func Install(id string, info system.Info, manager pkgmgr.Manager) error {
+	if err := ValidateInstall(id, info, manager); err != nil { return err }
+	var selected Theme
+	for _, theme := range catalog {
+		if theme.ID == id { selected = theme; break }
 	}
 
 	switch selected.ID {
@@ -54,14 +71,14 @@ func Install(id string, info system.Info, manager pkgmgr.Manager) error {
 		if err := installYaru(manager); err != nil { return err }
 	case "whitesur":
 		if err := installUpstreamTheme(
-			"https://github.com/vinceliuice/WhiteSur-gtk-theme/archive/refs/heads/master.zip",
-			"WhiteSur-gtk-theme-master", "WhiteSur GTK theme",
+			"https://github.com/vinceliuice/WhiteSur-gtk-theme/archive/d5782652d412137e26fb8ff55b55a5572e4c6995.zip",
+			"WhiteSur-gtk-theme-d5782652d412137e26fb8ff55b55a5572e4c6995", "WhiteSur GTK theme",
 			[]string{"--dest", filepath.Join(userHome(), ".themes"), "--name", "WhiteSur", "--color", "dark", "--darker", "--silent-mode"},
 		); err != nil { return err }
 	case "fluent":
 		if err := installUpstreamTheme(
-			"https://github.com/vinceliuice/Fluent-gtk-theme/archive/refs/heads/master.zip",
-			"Fluent-gtk-theme-master", "Fluent GTK theme",
+			"https://github.com/vinceliuice/Fluent-gtk-theme/archive/7a49a464b0188c340101c52965c18190b1c694cf.zip",
+			"Fluent-gtk-theme-7a49a464b0188c340101c52965c18190b1c694cf", "Fluent GTK theme",
 			[]string{"--dest", filepath.Join(userHome(), ".themes"), "--name", "Fluent", "--color", "dark", "--theme", "blue"},
 		); err != nil { return err }
 	}
