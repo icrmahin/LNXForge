@@ -53,14 +53,7 @@ func Scan(manager pkgmgr.Manager) ([]Candidate, error) {
 func scanAPT(path string) ([]Candidate, error) {
 	output, err := exec.Command(path, "-s", "autoremove").CombinedOutput()
 	if err != nil { return nil, fmt.Errorf("APT autoremove simulation failed: %s: %w", strings.TrimSpace(string(output)), err) }
-	var result []Candidate
-	for _, line := range strings.Split(string(output), "\n") {
-		match := aptRemovalLine.FindStringSubmatch(strings.TrimSpace(line))
-		if len(match) == 2 {
-			result = append(result, Candidate{Name: match[1], Source: "system", Reason: "APT marks this package as an automatically installed dependency that is no longer required."})
-		}
-	}
-	return result, nil
+	return parseAPTOutput(string(output)), nil
 }
 
 func scanDNF(path string) ([]Candidate, error) {
@@ -159,3 +152,26 @@ func IsFlatpakInstalled(id string) bool {
 }
 
 func IsRoot() bool { return os.Geteuid() == 0 }
+
+func parseAPTOutput(output string) []Candidate {
+	var result []Candidate
+	for _, line := range strings.Split(output, "\n") {
+		match := aptRemovalLine.FindStringSubmatch(strings.TrimSpace(line))
+		if len(match) == 2 {
+			result = append(result, Candidate{
+				Name: match[1], Source: "system",
+				Reason: "APT marks this package as an automatically installed dependency that is no longer required.",
+			})
+		}
+	}
+	return result
+}
+
+func parseNames(output string) []string {
+	var result []string
+	for _, line := range strings.Split(output, "\n") {
+		name := strings.TrimSpace(line)
+		if name != "" { result = append(result, name) }
+	}
+	return result
+}
