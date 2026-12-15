@@ -86,8 +86,7 @@ func InstallBundle(id string, manager pkgmgr.Manager) error {
 		return fmt.Errorf("no packages in the %q bundle are mapped for %s", id, manager.Kind)
 	}
 	if len(plan.Unsupported) > 0 {
-		fmt.Fprintf(os.Stderr, "LNXForge: skipping unavailable package mappings: %s
-", strings.Join(plan.Unsupported, ", "))
+		fmt.Fprintf(os.Stderr, "LNXForge: skipping unavailable package mappings: %s\n", strings.Join(plan.Unsupported, ", "))
 	}
 	return manager.Install(plan.Packages)
 }
@@ -128,9 +127,7 @@ func InstallAllDeveloperTools(manager pkgmgr.Manager) error {
 		return errors.New("no supported package manager was detected")
 	}
 	for _, name := range []string{"terminal", "developer", "helix", "pnpm", "bun", "opencode", "hex"} {
-		fmt.Printf("
-LNXForge: installing %s
-", name)
+		fmt.Printf("\nLNXForge: installing %s\n", name)
 		if err := InstallDeveloperTool(name, manager); err != nil {
 			return fmt.Errorf("installing %s: %w", name, err)
 		}
@@ -205,8 +202,7 @@ func runOfficialInstaller(source, shell string) error {
 	if _, err := exec.LookPath(shell); err != nil {
 		return fmt.Errorf("%s is required to run the official installer", shell)
 	}
-	fmt.Printf("Running the official %s installer from %s
-", filepath.Base(parsed.Path), parsed.Hostname())
+	fmt.Printf("Running the official %s installer from %s\n", filepath.Base(parsed.Path), parsed.Hostname())
 	command := exec.Command(shell, path)
 	command.Stdin, command.Stdout, command.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := command.Run(); err != nil {
@@ -294,18 +290,13 @@ func VirtualizationReport() string {
 	cpuInfo, _ := os.ReadFile("/proc/cpuinfo")
 	hasIntel := strings.Contains(string(cpuInfo), "vmx")
 	hasAMD := strings.Contains(string(cpuInfo), "svm")
-	fmt.Fprintf(&output, "CPU virtualization: %s
-", yesNo(hasIntel || hasAMD))
-	fmt.Fprintf(&output, "KVM device (/dev/kvm): %s
-", yesNo(pathExists("/dev/kvm")))
-	fmt.Fprintf(&output, "QEMU: %s
-", commandVersion("qemu-system-x86_64", "--version"))
-	fmt.Fprintf(&output, "libvirt: %s
-", commandVersion("virsh", "--version"))
+	fmt.Fprintf(&output, "CPU virtualization: %s\n", yesNo(hasIntel || hasAMD))
+	fmt.Fprintf(&output, "KVM device (/dev/kvm): %s\n", yesNo(pathExists("/dev/kvm")))
+	fmt.Fprintf(&output, "QEMU: %s\n", commandVersion("qemu-system-x86_64", "--version"))
+	fmt.Fprintf(&output, "libvirt: %s\n", commandVersion("virsh", "--version"))
 	if systemctl, err := exec.LookPath("systemctl"); err == nil {
 		active := exec.Command(systemctl, "is-active", "--quiet", "libvirtd.service").Run() == nil
-		fmt.Fprintf(&output, "libvirtd service: %s
-", yesNo(active))
+		fmt.Fprintf(&output, "libvirtd service: %s\n", yesNo(active))
 	}
 	fmt.Fprintln(&output, "Note: add your user to the libvirt/kvm groups if needed, then log out and back in.")
 	return output.String()
@@ -314,8 +305,7 @@ func VirtualizationReport() string {
 func HardwareReport() string {
 	var output strings.Builder
 	fmt.Fprintln(&output, "LNXForge · Hardware diagnostics")
-	fmt.Fprintf(&output, "Architecture: %s
-", runtime.GOARCH)
+	fmt.Fprintf(&output, "Architecture: %s\n", runtime.GOARCH)
 	commands := []struct {
 		Label string
 		Name  string
@@ -328,40 +318,31 @@ func HardwareReport() string {
 		{Label: "USB devices", Name: "lsusb"},
 	}
 	for _, item := range commands {
-		fmt.Fprintf(&output, "
-%s
-", item.Label)
+		fmt.Fprintf(&output, "\n%s\n", item.Label)
 		path, err := exec.LookPath(item.Name)
 		if err != nil {
-			fmt.Fprintf(&output, "  not installed (%s)
-", item.Name)
+			fmt.Fprintf(&output, "  not installed (%s)\n", item.Name)
 			continue
 		}
 		result, runErr := exec.Command(path, item.Args...).CombinedOutput()
 		if runErr != nil {
-			fmt.Fprintf(&output, "  command failed: %v
-", runErr)
+			fmt.Fprintf(&output, "  command failed: %v\n", runErr)
 		}
-		lines := strings.Split(strings.TrimSpace(string(result)), "
-")
+		lines := strings.Split(strings.TrimSpace(string(result)), "\n")
 		limit := 14
 		if len(lines) > limit {
 			lines = append(lines[:limit], "... output truncated")
 		}
 		for _, line := range lines {
-			fmt.Fprintf(&output, "  %s
-", line)
+			fmt.Fprintf(&output, "  %s\n", line)
 		}
 	}
-	fmt.Fprintln(&output, "
-Optional diagnostics:")
+	fmt.Fprintln(&output, "\nOptional diagnostics:")
 	for _, name := range []string{"inxi", "sensors", "smartctl", "nvme", "fwupdmgr", "vulkaninfo", "nvidia-smi"} {
 		path, err := exec.LookPath(name)
-		fmt.Fprintf(&output, "  %-12s %s
-", name, yesNo(err == nil))
+		fmt.Fprintf(&output, "  %-12s %s\n", name, yesNo(err == nil))
 		if err == nil && name == "sensors" {
-			fmt.Fprintf(&output, "  %s
-", strings.TrimSpace(commandOutput(path)))
+			fmt.Fprintf(&output, "  %s\n", strings.TrimSpace(commandOutput(path)))
 		}
 	}
 	return output.String()
@@ -376,8 +357,7 @@ func commandVersion(name string, args ...string) string {
 	if err != nil && len(output) == 0 {
 		return "installed"
 	}
-	return strings.TrimSpace(strings.SplitN(string(output), "
-", 2)[0])
+	return strings.TrimSpace(strings.SplitN(string(output), "\n", 2)[0])
 }
 
 func commandOutput(path string) string {
