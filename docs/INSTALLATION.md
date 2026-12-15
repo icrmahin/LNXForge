@@ -31,7 +31,7 @@ If `~/.local/bin` is not already on PATH, the installer adds it to the detected 
 ## Install a specific version
 
 ```sh
-LNXFORGE_VERSION=0.1.0 curl -fsSL https://raw.githubusercontent.com/icrmahin/LNXForge/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/icrmahin/LNXForge/main/install.sh | LNXFORGE_VERSION=0.1.0 sh
 ```
 
 The installer also accepts a version with a leading `v`, such as `v0.1.0`.
@@ -39,7 +39,7 @@ The installer also accepts a version with a leading `v`, such as `v0.1.0`.
 ## Choose another install directory
 
 ```sh
-LNXFORGE_INSTALL_DIR="$HOME/bin" curl -fsSL https://raw.githubusercontent.com/icrmahin/LNXForge/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/icrmahin/LNXForge/main/install.sh | LNXFORGE_INSTALL_DIR="$HOME/bin" sh
 ```
 
 Ensure the chosen directory is on your PATH.
