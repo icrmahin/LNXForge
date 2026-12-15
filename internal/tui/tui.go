@@ -542,14 +542,14 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 
 	case "profiles":
 		fmt.Printf("  %sWORKSTATION PROFILES%s\n\n", cyan, reset)
-		if len(savedProfiles) == 0 { fmt.Printf("  %sNo saved profiles yet. Save current workstation selections with s.%s\n", muted, reset) }
+		if len(savedProfiles) == 0 { fmt.Printf("  %sNo saved profiles yet. Save current workstation selections with p.%s\n", muted, reset) }
 		for index, item := range savedProfiles {
 			pointer := "  "
 			if index == cursor { pointer = cyan + "❯ " + reset }
 			fmt.Printf("  %s%-24s %d stack(s) · %d app(s)\n", pointer, item.Name, len(item.Stacks), len(item.Applications))
 		}
 		fmt.Printf("\n  %sSave captures selected stacks, apps, the chosen GTK theme, current shell and installed SDKs.%s\n", muted, reset)
-		fmt.Printf("  %sEnter Inspect   s Save current setup   d Delete selected   q Back%s\n", muted, reset)
+		fmt.Printf("  %sEnter Inspect   p Save current setup   d Delete selected   q Back%s\n", muted, reset)
 
 	case "profile-detail":
 		fmt.Printf("  %sPROFILE DETAILS%s\n\n", cyan, reset)
