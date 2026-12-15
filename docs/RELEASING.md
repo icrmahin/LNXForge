@@ -62,7 +62,7 @@ The CLI command `lnxforge update` is reserved for native operating-system packag
 To roll back, reinstall a previously published version:
 
 ```sh
-LNXFORGE_VERSION=0.1.0 sh -c 'curl -fsSL https://raw.githubusercontent.com/icrmahin/LNXForge/main/install.sh | sh'
+curl -fsSL https://raw.githubusercontent.com/icrmahin/LNXForge/main/install.sh | LNXFORGE_VERSION=0.1.0 sh
 ```
 
 The installer replaces only the executable. User profiles and SDK directories remain separate from the binary.
