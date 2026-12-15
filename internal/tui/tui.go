@@ -372,7 +372,7 @@ func newTerminal() (*terminal, error) {
 	stateBytes, err := stateCommand.Output()
 	if err != nil { return nil, fmt.Errorf("could not read terminal settings: %w", err) }
 	state := strings.TrimSpace(string(stateBytes))
-	rawCommand := exec.Command(stty, "raw", "-echo")
+	rawCommand := exec.Command(stty, "raw", "-echo", "opost", "onlcr")
 	rawCommand.Stdin = os.Stdin
 	if err := rawCommand.Run(); err != nil { return nil, fmt.Errorf("could not enable interactive terminal mode: %w", err) }
 	t := &terminal{state: state, reader: bufio.NewReader(os.Stdin), active: true}
