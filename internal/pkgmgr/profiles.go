@@ -1,6 +1,9 @@
 package pkgmgr
 
-import "sort"
+import (
+	"fmt"
+	"sort"
+)
 
 type Profile struct {
 	ID          string
@@ -110,4 +113,18 @@ func ResolvePackages(keys []string, manager string) Plan {
 
 func ThemeBuildDependencies(manager string) []string {
 	return ResolvePackages([]string{"theme-build"}, manager).Packages
+}
+
+func ValidateProfileIDs(ids []string) error {
+	allowed := make(map[string]bool, len(profiles))
+	for _, item := range profiles { allowed[item.ID] = true }
+	seen := make(map[string]bool)
+	for _, id := range ids {
+		if id == "" || seen[id] { continue }
+		seen[id] = true
+		if !allowed[id] {
+			return fmt.Errorf("unknown development stack %q", id)
+		}
+	}
+	return nil
 }
