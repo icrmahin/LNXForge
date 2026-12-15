@@ -50,6 +50,9 @@ func TestInstallRunsAPTWithExpectedArguments(t *testing.T) {
 	aptPath := dir + "/apt-get"
 	script := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$LNXFORGE_TEST_LOG\"\n"
 	if err := os.WriteFile(aptPath, []byte(script), 0o700); err != nil { t.Fatal(err) }
+	sudoPath := dir + "/sudo"
+	sudoScript := "#!/bin/sh\nexec \"$@\"\n"
+	if err := os.WriteFile(sudoPath, []byte(sudoScript), 0o700); err != nil { t.Fatal(err) }
 	t.Setenv("LNXFORGE_TEST_LOG", logPath)
 	t.Setenv("PATH", dir)
 	manager := New("apt", aptPath)
