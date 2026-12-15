@@ -45,11 +45,50 @@ var packageCatalog = map[string]packageDefinition{
 		"pacman": {"sassc", "glib2", "gtk-engine-murrine"},
 		"zypper": {"sassc", "glib2-devel", "libxml2-tools", "gtk2-engine-murrine"},
 	}},
+
+	"helix": {Label: "Helix terminal editor", Names: map[string][]string{"apt": {"helix"}, "dnf": {"helix"}, "pacman": {"helix"}, "zypper": {"helix"}}},
+	"github-cli": {Label: "GitHub CLI", Names: map[string][]string{"apt": {"gh"}, "dnf": {"gh"}, "pacman": {"github-cli"}, "zypper": {"gh"}}},
+	"zsh": {Label: "Zsh shell", Names: map[string][]string{"apt": {"zsh"}, "dnf": {"zsh"}, "pacman": {"zsh"}, "zypper": {"zsh"}}},
+	"zsh-plugins": {Label: "Zsh autosuggestions and syntax highlighting", Names: map[string][]string{"apt": {"zsh-autosuggestions", "zsh-syntax-highlighting"}, "dnf": {"zsh-autosuggestions", "zsh-syntax-highlighting"}, "pacman": {"zsh-autosuggestions", "zsh-syntax-highlighting"}, "zypper": {"zsh-autosuggestions", "zsh-syntax-highlighting"}}},
+	"fastfetch": {Label: "Fastfetch system summary", Names: map[string][]string{"dnf": {"fastfetch"}, "pacman": {"fastfetch"}, "zypper": {"fastfetch"}}},
+	"fd": {Label: "fd file finder", Names: map[string][]string{"apt": {"fd-find"}, "dnf": {"fd-find"}, "pacman": {"fd"}, "zypper": {"fd"}}},
+	"bat": {Label: "bat syntax-highlighting pager", Names: map[string][]string{"apt": {"bat"}, "dnf": {"bat"}, "pacman": {"bat"}, "zypper": {"bat"}}},
+	"gnome-tweaks": {Label: "GNOME Tweaks", Names: map[string][]string{"apt": {"gnome-tweaks"}, "dnf": {"gnome-tweaks"}, "pacman": {"gnome-tweaks"}, "zypper": {"gnome-tweaks"}}},
+	"vm-stack": {Label: "QEMU, KVM, libvirt and Virtual Machine Manager", Names: map[string][]string{
+		"apt": {"qemu-system-x86", "qemu-utils", "libvirt-daemon-system", "libvirt-clients", "virtinst", "virt-manager", "ovmf"},
+		"dnf": {"@virtualization", "virt-manager"},
+		"pacman": {"qemu-full", "libvirt", "virt-manager", "edk2-ovmf", "dnsmasq"},
+		"zypper": {"qemu", "libvirt", "virt-manager", "virt-install", "ovmf"},
+	}},
+	"security-network": {Label: "Authorized network security and packet-analysis tools", Names: map[string][]string{
+		"apt": {"nmap", "wireshark", "tcpdump", "traceroute", "whois", "dnsutils", "netcat-openbsd"},
+		"dnf": {"nmap", "wireshark", "tcpdump", "traceroute", "whois", "bind-utils", "nmap-ncat"},
+		"pacman": {"nmap", "wireshark-cli", "tcpdump", "traceroute", "whois", "bind", "openbsd-netcat"},
+		"zypper": {"nmap", "wireshark", "tcpdump", "traceroute", "whois", "bind-utils", "netcat-openbsd"},
+	}},
+	"hardware-utils": {Label: "Hardware inspection, storage health and sensor utilities", Names: map[string][]string{
+		"apt": {"pciutils", "usbutils", "lshw", "smartmontools", "nvme-cli", "lm-sensors", "inxi", "fwupd", "vulkan-tools"},
+		"dnf": {"pciutils", "usbutils", "lshw", "smartmontools", "nvme-cli", "lm_sensors", "inxi", "fwupd", "vulkan-tools"},
+		"pacman": {"pciutils", "usbutils", "lshw", "smartmontools", "nvme-cli", "lm_sensors", "inxi", "fwupd", "vulkan-tools"},
+		"zypper": {"pciutils", "usbutils", "lshw", "smartmontools", "nvme-cli", "sensors", "inxi", "fwupd", "vulkan-tools"},
+	}},
+	"terminal-tools": {Label: "Terminal utilities and Zsh plugins", Names: map[string][]string{
+		"apt": {"zsh", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "ripgrep", "fd-find", "bat", "jq"},
+		"dnf": {"zsh", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "ripgrep", "fd-find", "bat", "jq"},
+		"pacman": {"zsh", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "ripgrep", "fd", "bat", "jq"},
+		"zypper": {"zsh", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "ripgrep", "fd", "bat", "jq"},
+	}},
+	"developer-utils": {Label: "GitHub CLI and Rust language tooling", Names: map[string][]string{
+		"apt": {"gh", "rust-analyzer"},
+		"dnf": {"gh", "rust-analyzer"},
+		"pacman": {"github-cli", "rust-analyzer"},
+		"zypper": {"gh", "rust-analyzer"},
+	}},
 }
 
 var profiles = []Profile{
 	{ID: "essentials", Name: "Developer essentials", Description: "Git, networking tools, archives and native build tools.", Packages: []string{"git", "curl", "wget", "ca-certificates", "archive-tools", "build-tools"}, Default: true},
-	{ID: "javascript", Name: "JavaScript / TypeScript", Description: "Node.js and npm for modern JavaScript development.", Packages: []string{"node"}, Note: "pnpm and Bun can be added as user-level runtime managers in a later module."},
+	{ID: "javascript", Name: "JavaScript / TypeScript", Description: "Node.js and npm for modern JavaScript development.", Packages: []string{"node"}, Note: "Use lnx devtools install pnpm|bun to add the official user-level JavaScript package managers."},
 	{ID: "nextjs", Name: "Next.js / React", Description: "Node.js prerequisites for React, Next.js and frontend projects.", Packages: []string{"node"}},
 	{ID: "expo", Name: "Expo / React Native", Description: "Node.js, OpenJDK and Android platform tools.", Packages: []string{"node", "java", "android-tools"}, Note: "The Android SDK and emulator are not installed by this first release."},
 	{ID: "python", Name: "Python", Description: "Python 3, pip and virtual-environment support.", Packages: []string{"python"}},
