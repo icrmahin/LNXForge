@@ -124,7 +124,7 @@ Profile application validates the complete manifest before making changes. Actio
 
 Flutter stable is downloaded from Google's official release manifest and SHA-256 verified before extraction. It is installed per-user under `~/.local/share/lnxforge/flutter`.
 
-Google's Android CLI is installed per-user. Android SDK packages are installed under `~/Android/Sdk`: platform tools, emulator, API 36, build tools 36.0.0, command-line tools and a Google APIs system image. Bash, Zsh and Fish environment files receive an idempotent managed block. Flutter is configured to use the Android SDK when both are installed.
+Google's Android CLI is installed per-user. Android SDK packages are installed under `~/Android/Sdk`: platform tools, emulator, API 36, build tools 36.0.0, command-line tools and a Google APIs system image. LNXForge writes an `~/.androidrc` file to select this SDK and disable Android CLI usage metrics. Bash, Zsh and Fish environment files receive an idempotent managed block. Flutter is configured to use the Android SDK when both are installed.
 
 ```sh
 lnxforge sdk doctor
