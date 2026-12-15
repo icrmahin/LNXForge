@@ -61,7 +61,8 @@ Desktop and shell detection are independent of package-manager selection. The te
 | `lnxforge debloat ...` | Scan and remove reviewed cleanup candidates |
 | `lnxforge profile ...` | Manage workstation profiles |
 | `lnxforge sdk ...` | Manage Flutter and Android SDKs |
-| `lnxforge version` | Print the installed version |\n| `lnx uninstall` | Remove LNXForge binaries and the `lnx` alias |
+| `lnxforge version` | Print the installed version |
+| `lnx uninstall` | Remove LNXForge binaries and the `lnx` alias |
 | `lnxforge help` | Show all CLI commands |
 
 **Important:** `lnxforge update` updates the Linux operating system, not LNXForge. Re-run the installer to upgrade the LNXForge executable.
