@@ -46,6 +46,39 @@ type FlutterInfo struct {
 	URL     string
 }
 
+
+func ValidateFlutterSupport() error {
+	_, err := flutterArchitecture(runtime.GOARCH)
+	return err
+}
+
+func ValidateAndroidSupport() error {
+	_, _, err := androidArchitecture(runtime.GOARCH)
+	return err
+}
+
+func flutterArchitecture(goarch string) (string, error) {
+	switch goarch {
+	case "amd64":
+		return "x64", nil
+	case "arm64":
+		return "arm64", nil
+	default:
+		return "", fmt.Errorf("Flutter's official Linux archive is not available for architecture %q", goarch)
+	}
+}
+
+func androidArchitecture(goarch string) (string, string, error) {
+	switch goarch {
+	case "amd64":
+		return "x86_64", "x86_64", nil
+	case "arm64":
+		return "arm64", "arm64-v8a", nil
+	default:
+		return "", "", fmt.Errorf("Google Android CLI does not publish a supported Linux installer for architecture %q", goarch)
+	}
+}
+
 func AndroidSDKPath() string {
 	home, _ := os.UserHomeDir()
 	return filepath.Join(home, AndroidSDKPathName)
@@ -78,8 +111,8 @@ func LatestFlutter() (FlutterInfo, error) {
 	if err := json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(&manifest); err != nil { return FlutterInfo{}, fmt.Errorf("decoding Flutter release manifest: %w", err) }
 	hash := manifest.CurrentRelease["stable"]
 	if hash == "" { return FlutterInfo{}, errors.New("Flutter manifest did not publish a current stable release") }
-	wantedArch := "x64"
-	if runtime.GOARCH == "arm64" { wantedArch = "arm64" }
+	wantedArch, err := flutterArchitecture(runtime.GOARCH)
+	if err != nil { return FlutterInfo{}, err }
 	for _, release := range manifest.Releases {
 		if release.Hash != hash || release.Channel != "stable" { continue }
 		if release.DartSDKArch != wantedArch { continue }
@@ -128,17 +161,8 @@ func InstallFlutter() error {
 }
 
 func InstallAndroid() error {
-	arch := runtime.GOARCH
-	googleArch := ""
-	systemImageArch := ""
-	switch arch {
-	case "amd64":
-		googleArch, systemImageArch = "x86_64", "x86_64"
-	case "arm64":
-		googleArch, systemImageArch = "arm64", "arm64-v8a"
-	default:
-		return fmt.Errorf("Google Android CLI does not currently publish a Linux installer for %s", arch)
-	}
+	googleArch, systemImageArch, err := androidArchitecture(runtime.GOARCH)
+	if err != nil { return err }
 
 	androidBinary := AndroidCLIPath()
 	if _, err := exec.LookPath("android"); err != nil && !fileExists(androidBinary) {
