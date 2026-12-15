@@ -81,3 +81,18 @@ func TestAndroidArchitecture(t *testing.T) {
 	}
 	if _, _, err := androidArchitecture("386"); err == nil { t.Fatal("unsupported Android architecture accepted") }
 }
+
+func TestConfigureAndroidRCPinsSDKAndDisablesMetrics(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	sdkDir := filepath.Join(home, "Android", "Sdk")
+	if err := configureAndroidRC(sdkDir); err != nil { t.Fatal(err) }
+	path := filepath.Join(home, ".androidrc")
+	content, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	want := "--sdk=" + sdkDir + "\n--no-metrics\n"
+	if string(content) != want { t.Fatalf("androidrc = %q; want %q", string(content), want) }
+	info, err := os.Stat(path)
+	if err != nil { t.Fatal(err) }
+	if info.Mode().Perm() != 0o600 { t.Fatalf("androidrc mode = %o; want 600", info.Mode().Perm()) }
+}
