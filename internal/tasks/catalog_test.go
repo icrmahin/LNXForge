@@ -85,3 +85,36 @@ func contains(values []string, target string) bool {
 	}
 	return false
 }
+
+func TestAutomationRejectsHighImpactTasks(t *testing.T) {
+	items := Catalog("apt", system.Info{})
+	for _, id := range []string{"security:firewall-baseline", "system:update", "system:cleanup", "system:zram", "system:fstrim", "utility:printer", "system:virtualization"} {
+		plan, err := BuildPlan(items, []string{id}, "apt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ValidateAutomation(plan); err == nil {
+			t.Errorf("task %q should not bypass confirmation", id)
+		}
+	}
+}
+
+func TestAutomationAllowsReviewedInstallAndReadOnlyTasks(t *testing.T) {
+	items := Catalog("apt", system.Info{})
+	for _, id := range []string{"app:com.valvesoftware.Steam", "gaming:runtime", "security:firewall-status", "utility:wifi-status"} {
+		plan, err := BuildPlan(items, []string{id}, "apt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ValidateAutomation(plan); err != nil {
+			t.Errorf("task %q should be automation-safe: %v", id, err)
+		}
+	}
+}
+
+func TestBuildPlanRejectsSingleSelectTaskInMultiSelection(t *testing.T) {
+	items := Catalog("apt", system.Info{})
+	if _, err := BuildPlan(items, []string{"app:org.mozilla.firefox", "system:update"}, "apt"); err == nil {
+		t.Fatal("single-select task should not be combined")
+	}
+}

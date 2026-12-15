@@ -25,6 +25,7 @@ type Task struct {
 	ProfileID   string
 	PackageKeys []string
 	Action      string
+	AutomationSafe bool
 }
 
 type Plan struct {
@@ -138,6 +139,25 @@ func Catalog(managerKind string, info system.Info) []Task {
 			Flags: "I MP", MultiSelect: true, PackageKeys: []string{"monitor-tools"}},
 	)
 
+
+	// Explicit whitelist: configuration automation cannot invoke system updates,
+	// cleanup, firewall, service, virtualization, or system-file modification tasks.
+	for index := range result {
+		id := result[index].ID
+		if strings.HasPrefix(id, "stack:") || strings.HasPrefix(id, "app:") {
+			result[index].AutomationSafe = true
+			continue
+		}
+		switch id {
+		case "gaming:runtime", "gaming:vulkan", "security:network", "security:audit-tools",
+			"security:lynis", "security:rkhunter", "security:firewall-status",
+			"system:multimedia", "system:pipewire", "system:timeshift", "system:hardware",
+			"utility:bluetooth-status", "utility:wifi-status", "utility:monitors",
+			"utility:services", "utility:ssh", "utility:monitor-tools":
+			result[index].AutomationSafe = true
+		}
+	}
+
 	// A distro-specific package task remains visible but its package mapping is
 	// reported as unsupported by BuildPlan instead of guessing another distro's name.
 	_ = managerKind
@@ -214,6 +234,9 @@ func BuildPlan(items []Task, selectedIDs []string, manager string) (Plan, error)
 	if len(result.Tasks) == 0 {
 		return Plan{}, errors.New("select at least one task")
 	}
+	if err := ValidateMultiSelection(result); err != nil {
+		return Plan{}, err
+	}
 
 	packagePlan := pkgmgr.ResolvePackages(packageKeys, manager)
 	profilePlan := pkgmgr.BuildPlan(profileIDs, manager)
@@ -270,6 +293,28 @@ func Execute(plan Plan, manager pkgmgr.Manager, info system.Info) error {
 	for _, action := range plan.Actions {
 		if err := toolbox.RunAction(action, manager, info); err != nil {
 			return fmt.Errorf("running task action %s: %w", action, err)
+		}
+	}
+	return nil
+}
+
+
+func ValidateAutomation(plan Plan) error {
+	for _, item := range plan.Tasks {
+		if !item.AutomationSafe {
+			return fmt.Errorf("task %q requires interactive review and cannot run with skip_confirmation", item.Name)
+		}
+	}
+	return nil
+}
+
+func ValidateMultiSelection(plan Plan) error {
+	if len(plan.Tasks) <= 1 {
+		return nil
+	}
+	for _, item := range plan.Tasks {
+		if !item.MultiSelect {
+			return fmt.Errorf("task %q is single-select and cannot be combined with other tasks", item.Name)
 		}
 	}
 	return nil
