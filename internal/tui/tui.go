@@ -34,6 +34,7 @@ const (
 	keyDelete
 	keyApply
 	keyCtrlC
+	keySelectAll
 )
 
 type terminal struct {
@@ -137,6 +138,7 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 			case keyUp: cursor = (cursor - 1 + len(appCatalog)) % len(appCatalog)
 			case keyDown: cursor = (cursor + 1) % len(appCatalog)
 			case keySpace, keyEnter: appSelected[cursor] = !appSelected[cursor]
+			case keySelectAll: for index := range appSelected { appSelected[index] = true }
 			case keyInstall:
 				if countSelected(appSelected) == 0 { message = "Select at least one application."; continue }
 				screen = "apps-preview"
@@ -489,7 +491,7 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 			fmt.Printf("  %s%s %s%-23s%s %s%s\n", pointer, mark, color, item.Name, reset, muted, item.Category)
 		}
 		fmt.Printf("\n  %sSelected: %s%s\n", muted, strings.Join(selectedAppNames(appCatalog, appSelected), ", "), reset)
-		fmt.Printf("\n  %sSpace/Enter Toggle   s Review install   q Back%s\n", muted, reset)
+		fmt.Printf("\n  %sSpace/Enter Toggle   l Select all   s Review install   q Back%s\n", muted, reset)
 
 	case "apps-preview":
 		fmt.Printf("  %sAPPLICATION INSTALLATION REVIEW%s\n\n", cyan, reset)

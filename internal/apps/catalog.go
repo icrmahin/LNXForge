@@ -31,6 +31,19 @@ var catalog = []App{
 	{ID: "io.neovim.nvim", Name: "Neovim", Category: "Code editor", Description: "Hyperextensible terminal-based text editor."},
 	{ID: "com.sublimehq.SublimeText", Name: "Sublime Text", Category: "Code editor", Description: "Fast, lightweight text editor; continued use requires a license."},
 	{ID: "md.obsidian.Obsidian", Name: "Obsidian", Category: "Productivity", Description: "Local-first notes and knowledge base."},
+	{ID: "com.mattjakeman.ExtensionManager", Name: "Extension Manager", Category: "Desktop", Description: "Browse and manage GNOME Shell extensions."},
+	{ID: "com.github.tchx84.Flatseal", Name: "Flatseal", Category: "Desktop", Description: "Manage Flatpak application permissions."},
+	{ID: "org.videolan.VLC", Name: "VLC", Category: "Media", Description: "Cross-platform media player."},
+	{ID: "org.gimp.GIMP", Name: "GIMP", Category: "Graphics", Description: "Raster image editor."},
+	{ID: "org.inkscape.Inkscape", Name: "Inkscape", Category: "Graphics", Description: "Vector graphics editor."},
+	{ID: "org.kde.krita", Name: "Krita", Category: "Graphics", Description: "Digital painting application."},
+	{ID: "org.blender.Blender", Name: "Blender", Category: "Graphics", Description: "3D creation suite."},
+	{ID: "org.libreoffice.LibreOffice", Name: "LibreOffice", Category: "Office", Description: "Office productivity suite."},
+	{ID: "org.telegram.desktop", Name: "Telegram", Category: "Communication", Description: "Telegram desktop client."},
+	{ID: "com.discordapp.Discord", Name: "Discord", Category: "Communication", Description: "Voice, video and text chat."},
+	{ID: "org.signal.Signal", Name: "Signal", Category: "Communication", Description: "Private messaging desktop client."},
+	{ID: "com.bitwarden.desktop", Name: "Bitwarden", Category: "Security", Description: "Password manager desktop client."},
+	{ID: "io.podman_desktop.PodmanDesktop", Name: "Podman Desktop", Category: "Development", Description: "Graphical manager for containers and Kubernetes."},
 }
 
 func Catalog() []App {

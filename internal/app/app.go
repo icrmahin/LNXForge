@@ -53,7 +53,7 @@ func Run(version string, args []string) int {
 		return runUpdate(manager)
 	case "uninstall", "delete":
 		return runUninstall(args[1:])
-	case "apps":
+	case "apps", "software":
 		return runApps(args[1:], manager)
 	case "themes", "theme":
 		return runThemes(args[1:], info, manager)
@@ -85,6 +85,7 @@ Usage:
   lnxforge apps list               Browse the application catalog
   lnxforge apps installed          List installed Flatpak applications
   lnxforge apps install <ID...>    Install catalog applications
+  lnxforge apps install-all       Install every catalog application
   lnxforge apps remove <ID...>     Remove selected Flatpak applications
   lnxforge themes list             Show optional appearance packs
   lnxforge themes install <ID>     Install and apply a GTK theme pack
@@ -176,6 +177,14 @@ func runApps(args []string, manager pkgmgr.Manager) int {
 		if err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
 		if len(installed) == 0 { fmt.Println("No installed Flatpak applications found."); return 0 }
 		for _, app := range installed { fmt.Printf("  %-35s %s\n", app.ID, app.Name) }
+		return 0
+	case "install-all", "all":
+		ids := make([]string, 0, len(apps.Catalog()))
+		for _, item := range apps.Catalog() { ids = append(ids, item.ID) }
+		fmt.Printf("This will install all %d catalog applications for your user from Flathub.\\n", len(ids))
+		if !confirm("Continue? [y/N] ") { fmt.Println("Cancelled."); return 0 }
+		if err := apps.Install(ids, manager); err != nil { fmt.Fprintf(os.Stderr, "%v\\n", err); return 1 }
+		fmt.Println("All catalog applications installed.")
 		return 0
 	case "install":
 		ids := args[1:]
