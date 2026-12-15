@@ -84,6 +84,80 @@ var packageCatalog = map[string]packageDefinition{
 		"pacman": {"github-cli", "rust-analyzer"},
 		"zypper": {"gh", "rust-analyzer"},
 	}},
+
+	"security-audit": {Label: "Lynis and rkhunter host audit tools", Names: map[string][]string{
+		"apt": {"lynis", "rkhunter"},
+		"dnf": {"lynis", "rkhunter"},
+		"pacman": {"lynis", "rkhunter"},
+		"zypper": {"lynis", "rkhunter"},
+		"apk": {"lynis", "rkhunter"},
+		"xbps": {"lynis", "rkhunter"},
+		"eopkg": {"lynis", "rkhunter"},
+	}},
+	"firewall-tools": {Label: "UFW or Firewalld", Names: map[string][]string{
+		"apt": {"ufw"},
+		"dnf": {"firewalld"},
+		"pacman": {"ufw"},
+		"zypper": {"firewalld"},
+		"apk": {"ufw"},
+		"xbps": {"ufw"},
+		"eopkg": {"ufw"},
+	}},
+	"gaming-runtime": {Label: "Gaming runtime, Wine, GameMode and MangoHud", Names: map[string][]string{
+		"apt": {"wine", "winetricks", "gamemode", "mangohud"},
+		"dnf": {"wine", "winetricks", "gamemode", "mangohud"},
+		"pacman": {"wine", "winetricks", "gamemode", "mangohud"},
+		"zypper": {"wine", "winetricks", "gamemode", "mangohud"},
+		"apk": {"wine", "winetricks", "gamemode", "mangohud"},
+		"xbps": {"wine", "winetricks", "gamemode", "mangohud"},
+	}},
+	"multimedia-codecs": {Label: "Multimedia codecs and GStreamer plugins", Names: map[string][]string{
+		"apt": {"ffmpeg", "gstreamer1.0-libav", "gstreamer1.0-plugins-good", "gstreamer1.0-plugins-bad", "gstreamer1.0-plugins-ugly"},
+		"dnf": {"ffmpeg-free", "gstreamer1-plugins-good", "gstreamer1-plugins-bad-free", "gstreamer1-plugins-base"},
+		"pacman": {"ffmpeg", "gst-plugins-good", "gst-plugins-bad", "gst-plugins-ugly"},
+		"zypper": {"ffmpeg", "gstreamer-plugins-good", "gstreamer-plugins-bad", "gstreamer-plugins-base"},
+	}},
+	"pipewire-audio": {Label: "PipeWire, WirePlumber and PulseAudio compatibility", Names: map[string][]string{
+		"apt": {"pipewire", "pipewire-audio", "pipewire-pulse", "wireplumber"},
+		"dnf": {"pipewire", "pipewire-alsa", "pipewire-pulseaudio", "wireplumber"},
+		"pacman": {"pipewire", "pipewire-alsa", "pipewire-pulse", "wireplumber"},
+		"zypper": {"pipewire", "pipewire-pulseaudio", "wireplumber"},
+	}},
+	"fstrim-utils": {Label: "util-linux SSD TRIM utility", Names: map[string][]string{
+		"apt": {"util-linux"}, "dnf": {"util-linux"}, "pacman": {"util-linux"}, "zypper": {"util-linux"},
+		"apk": {"util-linux"}, "xbps": {"util-linux"}, "eopkg": {"util-linux"},
+	}},
+	"zram-generator": {Label: "systemd zram generator", Names: map[string][]string{
+		"apt": {"systemd-zram-generator"}, "dnf": {"zram-generator"}, "pacman": {"zram-generator"},
+		"zypper": {"zram-generator"}, "apk": {"zram-generator"}, "xbps": {"zram-generator"}, "eopkg": {"zram-generator"},
+	}},
+	"printer-stack": {Label: "CUPS printing service and printer settings", Names: map[string][]string{
+		"apt": {"cups", "cups-client", "system-config-printer"},
+		"dnf": {"cups", "system-config-printer"},
+		"pacman": {"cups", "system-config-printer"},
+		"zypper": {"cups", "cups-client", "system-config-printer"},
+		"apk": {"cups", "cups-filters"}, "xbps": {"cups", "cups-filters"}, "eopkg": {"cups"},
+	}},
+	"bluetooth-stack": {Label: "BlueZ Bluetooth stack", Names: map[string][]string{
+		"apt": {"bluez", "bluez-tools"}, "dnf": {"bluez"}, "pacman": {"bluez", "bluez-utils"},
+		"zypper": {"bluez"}, "apk": {"bluez"}, "xbps": {"bluez"}, "eopkg": {"bluez"},
+	}},
+	"monitor-tools": {Label: "Display inspection and monitor tools", Names: map[string][]string{
+		"apt": {"x11-xserver-utils"}, "dnf": {"xrandr"}, "pacman": {"xorg-xrandr"},
+		"zypper": {"xrandr"}, "apk": {"xrandr"}, "xbps": {"xrandr"},
+	}},
+	"timeshift": {Label: "Timeshift system snapshot utility", Names: map[string][]string{
+		"apt": {"timeshift"}, "pacman": {"timeshift"}, "zypper": {"timeshift"}, "xbps": {"timeshift"},
+	}},
+	"ssh-utils": {Label: "OpenSSH client utilities", Names: map[string][]string{
+		"apt": {"openssh-client"}, "dnf": {"openssh-clients"}, "pacman": {"openssh"},
+		"zypper": {"openssh-clients"}, "apk": {"openssh-client"}, "xbps": {"openssh"},
+		"eopkg": {"openssh"},
+	}},
+	"gaming-launcher-prerequisites": {Label: "GPU and Vulkan inspection tools", Names: map[string][]string{
+		"apt": {"mesa-vulkan-drivers", "vulkan-tools"}, "dnf": {"vulkan-loader", "vulkan-tools"},
+		"pacman": {"vulkan-icd-loader", "vulkan-tools"}, "zypper": {"vulkan-tools"},
+	}},
 }
 
 var profiles = []Profile{
