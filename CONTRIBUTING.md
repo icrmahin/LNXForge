@@ -4,7 +4,7 @@ Thanks for helping improve LNXForge.
 
 ## Development requirements
 
-- Go 1.23 or newer.
+- Go 1.26 or newer.
 - Linux for interactive TUI testing.
 - A disposable VM is recommended for package-manager integration tests.
 
