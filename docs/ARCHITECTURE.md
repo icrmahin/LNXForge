@@ -1,44 +1,59 @@
 # LNXForge architecture
 
-LNXForge is a persistent Linux workstation manager. The CLI is the entry point; capabilities are separated into modules so distribution and desktop-specific behavior do not leak into stack definitions.
+LNXForge is a persistent Linux workstation manager. The CLI and TUI are entry points; operating-system-specific behavior lives behind native package-manager, desktop and SDK modules.
 
 ## Current structure
 
 ```text
 cmd/lnxforge/          CLI entry point
-internal/app/          Command routing and output
+internal/app/          CLI command routing and output
 internal/system/       Distribution, desktop, shell and host detection
-internal/pkgmgr/       Native package-manager adapters and stack package plans
-internal/tui/          Keyboard-driven terminal control center
-install.sh             Binary bootstrap installer
-.github/workflows/     Test and tagged-release automation
+internal/pkgmgr/       APT, DNF, Pacman and Zypper adapters; stack mappings
+internal/workstation/  Whole-profile preflight and sequential application
+internal/apps/         Flathub catalog, user-scope install and removal
+internal/themes/       Optional GTK theme catalog and desktop adapters
+internal/debloat/      Read-only cleanup inventory and selected removal
+internal/profile/      Versioned, portable JSON profile storage
+internal/sdk/          Flutter and Google Android CLI / SDK automation
+internal/tui/          Keyboard-driven workstation control center
+install.sh             Release binary bootstrap installer
+.github/workflows/     CI and tagged cross-architecture releases
 ```
 
-## Operating principles
+## Module boundaries
 
-1. Detect the host before planning changes.
-2. Keep distribution-specific package names inside package-manager data, not in the UI.
-3. Keep desktop environment detection separate from package-manager selection.
-4. Build a declarative plan, show it to the user, then execute only after confirmation.
-5. Keep modules optional; a headless host can use system, doctor and update commands without desktop customization.
-6. Do not remove software or overwrite user configuration without a dedicated review and recovery workflow.
+- **System detection:** parse `/etc/os-release`, host architecture, kernel, desktop session and login shell. Desktop detection never decides which package manager to use.
+- **Package manager:** translate logical stack keys to native package names. Build and command construction are tested independently of execution. Arch installs include a full system upgrade to avoid partial upgrades.
+- **Workstation profiles:** validate stacks, app IDs, themes, shell preference and SDK architecture before making changes. Apply runs sequentially; it is not an OS-level transaction and cannot automatically roll back completed steps.
+- **Application catalog:** install Flatpak apps per-user through Flathub. Catalog entries are explicit application IDs rather than arbitrary remote package names.
+- **Themes:** Yaru uses native package mappings; WhiteSur and Fluent use upstream source archives pinned to commit IDs. The module styles GTK applications on supported desktop environments; it does not replace a shell, panel or dock.
+- **Debloat:** scan native orphan/unneeded packages and list installed Flatpaks for manual review. Simulate native package removal before confirmation, rescan selected candidates immediately before removal, and retain Flatpak app data by default.
+- **SDK manager:** download Flutter stable using its published SHA-256, install Google's Android CLI per-user, manage a dedicated Android SDK directory, and update Bash/Zsh/Fish environment files using a managed block.
 
-## Initial adapters
+## Native package adapters
 
-- APT: Debian-family systems.
-- DNF: Fedora and RHEL-family systems.
-- Pacman: Arch-family systems. Installs include a full system upgrade to avoid partial upgrades.
-- Zypper: openSUSE/SUSE systems.
+- APT: Debian-family distributions.
+- DNF: Fedora and RHEL-family distributions.
+- Pacman: Arch-family distributions. Install operations use a full system upgrade.
+- Zypper: openSUSE/SUSE distributions.
 
-## Next boundaries
+Desktop and shell detection are independent of these adapters. LNXForge's TUI works in desktop and headless terminal sessions. Theme application is narrower: GNOME, Budgie, Cinnamon, MATE and XFCE have automatic GTK integration. KDE Plasma and other desktops are not modified automatically.
 
-Future modules should implement narrow interfaces:
+## Safety invariants
 
-- `desktop`: detect capabilities and apply desktop-specific changes only when supported.
-- `shell`: install shell tools and manage user-level configuration with backups.
-- `catalog`: install browsers, editors and applications using a preference order such as native package, Flatpak, then vendor repository.
-- `runtime`: install and manage language runtimes and SDKs independently from system packages.
-- `profiles`: store desired state as versioned, portable manifests.
-- `debloat`: inventory installed applications, identify dependency impact, produce a dry-run removal plan and require explicit approval.
+1. Show a plan before system-changing actions.
+2. Require explicit confirmation for installation, update and removal.
+3. Never guess package names across distribution families.
+4. Never automatically remove a desktop environment or bulk-purge software.
+5. Revalidate cleanup candidates before removal to avoid stale selections.
+6. Validate profile contents before applying any component.
+7. Keep SDKs and profile files in the user's home directory.
+8. Keep shell configuration changes inside an idempotent LNXForge-managed block.
 
-No future module should silently assume GNOME, Bash, system-wide installation or a particular distribution.
+## Known limitations
+
+- Orphan detection depends on package-manager query support; DNF may require `repoquery`.
+- GTK theme packs do not configure KDE Plasma's native theme, icons or shell.
+- Shell preferences are stored in profiles, but login-shell switching is not automated.
+- Profile application is sequential and cannot roll back completed installations.
+- User-level runtime managers such as pnpm and Bun, wallpaper catalogs and desktop-specific shell packs remain future modules.
