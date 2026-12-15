@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/icrmahin/LNXForge/internal/apps"
@@ -107,10 +108,11 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 			case keySpace, keyEnter: stackSelected[cursor] = !stackSelected[cursor]
 			case keyInstall: screen, cursor = "preview", 0
 			case keySave:
-				name, lineErr := t.ReadLine("Save selected stacks as profile name: ")
+				name, lineErr := t.ReadLine("Save current workstation selections as profile name: ")
 				if lineErr != nil { message = lineErr.Error(); continue }
 				if strings.TrimSpace(name) == "" { message = "Profile save cancelled."; continue }
-				err = profile.Save(profile.Manifest{Name: strings.TrimSpace(name), Stacks: selectedProfileIDs(profiles, stackSelected)})
+				manifest := buildCurrentManifest(name, profiles, stackSelected, appCatalog, appSelected, themeSelected, info)
+				err = profile.Save(manifest)
 				if err != nil { message = err.Error() } else { message = "Saved profile: " + strings.TrimSpace(name) }
 			case keyQuit: screen, cursor = "home", 0
 			}
@@ -232,10 +234,11 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 			case keyEnter:
 				if cursor < len(savedProfiles) { selectedProfile = cursor; screen = "profile-detail" }
 			case keySave:
-				name, lineErr := t.ReadLine("Save current selected development stacks as profile name: ")
+				name, lineErr := t.ReadLine("Save current workstation selections as profile name: ")
 				if lineErr != nil { message = lineErr.Error(); continue }
 				if strings.TrimSpace(name) == "" { message = "Profile save cancelled."; continue }
-				err = profile.Save(profile.Manifest{Name: strings.TrimSpace(name), Stacks: selectedProfileIDs(profiles, stackSelected)})
+				manifest := buildCurrentManifest(name, profiles, stackSelected, appCatalog, appSelected, themeSelected, info)
+				err = profile.Save(manifest)
 				if err != nil { message = err.Error() } else {
 					savedProfiles, _ = profile.List()
 					message = "Saved profile: " + strings.TrimSpace(name)
@@ -645,6 +648,26 @@ func confirmInShell(prompt string) bool {
 func waitForEnter() {
 	fmt.Print("\nPress Enter to return to the shell...")
 	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+}
+
+func buildCurrentManifest(name string, profiles []pkgmgr.Profile, stackSelected []bool, appCatalog []apps.App, appSelected []bool, theme string, info system.Info) profile.Manifest {
+	manifest := profile.Manifest{
+		Name: strings.TrimSpace(name),
+		Stacks: selectedProfileIDs(profiles, stackSelected),
+		Applications: selectedAppIDs(appCatalog, appSelected),
+		Theme: theme,
+	}
+	switch strings.ToLower(info.Shell) {
+	case "bash", "zsh", "fish":
+		manifest.Shell = strings.ToLower(info.Shell)
+	}
+	if _, err := os.Stat(filepath.Join(sdk.CurrentFlutterPath(), "bin", "flutter")); err == nil {
+		manifest.Flutter = true
+	}
+	if _, err := os.Stat(filepath.Join(sdk.AndroidSDKPath(), "platform-tools")); err == nil {
+		manifest.Android = true
+	}
+	return manifest
 }
 
 func selectedProfileIDs(items []pkgmgr.Profile, selected []bool) []string {
