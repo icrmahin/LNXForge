@@ -172,7 +172,9 @@ func extractZip(archivePath, destination string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil { return err }
 		source, err := item.Open()
 		if err != nil { return err }
-		out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+		mode := item.Mode().Perm() & 0o755
+		if mode == 0 { mode = 0o644 }
+		out, err := os.OpenFile(target, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 		if err != nil { source.Close(); return err }
 		_, copyErr := io.Copy(out, source)
 		source.Close()
