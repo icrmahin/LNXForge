@@ -126,274 +126,6 @@ func RunWithOptions(version string, info system.Info, manager pkgmgr.Manager, in
 				}
 			}
 
-
-		case "desktop":
-			switch pressed {
-			case keyUp: cursor = (cursor - 1 + 2) % 2
-			case keyDown: cursor = (cursor + 1) % 2
-			case keyEnter:
-				if cursor == 0 {
-					themeReturnScreen = "desktop"
-					screen, cursor = "themes", 0
-				} else {
-					screen = "desktop-preview"
-				}
-			case keyQuit: screen, cursor = "home", 0
-			}
-
-		case "desktop-preview":
-			switch pressed {
-			case keyYes:
-				t.Close()
-				fmt.Println("LNXForge · GNOME desktop utilities")
-				err = toolbox.InstallDesktopTools(info, manager)
-				if err != nil { fmt.Fprintf(os.Stderr, "\nDesktop customization failed: %v\n", err) } else { fmt.Println("\nGNOME Tweaks and Extension Manager installed.") }
-				waitForEnter()
-				return err
-			case keyNo, keyQuit: screen, cursor = "desktop", 0
-			}
-
-		case "toolbox":
-			switch pressed {
-			case keyUp: cursor = (cursor - 1 + 5) % 5
-			case keyDown: cursor = (cursor + 1) % 5
-			case keyEnter:
-				actions := []string{"virtualization", "security", "hardware-check", "hardware", "devtools"}
-				if cursor >= 0 && cursor < len(actions) {
-					toolboxAction = actions[cursor]
-					if toolboxAction == "hardware-check" {
-						t.Close()
-						fmt.Print(toolbox.HardwareReport())
-						waitForEnter()
-						return nil
-					}
-					screen = "toolbox-preview"
-				}
-			case keyQuit: screen, cursor = "home", 0
-			}
-
-		case "toolbox-preview":
-			switch pressed {
-			case keyYes:
-				t.Close()
-				switch toolboxAction {
-				case "virtualization":
-					fmt.Println("LNXForge · Installing QEMU / KVM / libvirt")
-					err = toolbox.InstallBundle("virtualization", manager)
-					if err == nil { err = toolbox.ConfigureVirtualization() }
-				case "security":
-					fmt.Println("LNXForge · Installing authorized security lab tools")
-					err = toolbox.InstallBundle("security", manager)
-				case "hardware":
-					fmt.Println("LNXForge · Installing hardware diagnostics")
-					err = toolbox.InstallBundle("hardware", manager)
-				case "devtools":
-					fmt.Println("LNXForge · Installing developer utilities")
-					err = toolbox.InstallAllDeveloperTools(manager)
-				default:
-					err = fmt.Errorf("unknown toolbox action %q", toolboxAction)
-				}
-				if err != nil { fmt.Fprintf(os.Stderr, "\nOperation failed: %v\n", err) } else { fmt.Println("\nOperation completed.") }
-				if toolboxAction == "virtualization" { fmt.Println("Log out and back in if your user was added to the libvirt/kvm groups.") }
-				waitForEnter()
-				return err
-			case keyNo, keyQuit: screen, cursor = "toolbox", 0
-			}
-
-		case "update":
-			switch pressed {
-			case keyYes:
-				if !manager.Available() { screen = "home"; continue }
-				t.Close()
-				fmt.Println("LNXForge · Updating system packages")
-				err = manager.Update()
-				if err != nil { fmt.Fprintf(os.Stderr, "\nUpdate failed: %v\n", err) } else { fmt.Println("\nSystem update completed.") }
-				waitForEnter()
-				return err
-			case keyNo, keyQuit: screen, cursor = "home", 0
-			}
-
-		case "system", "doctor", "about":
-			if pressed == keyQuit || pressed == keyEnter { screen, cursor = "home", 0 }
-		}
-	}
-}
-
-func newTerminal() (*terminal, error) {
-	return newTerminalWithOptions(Options{})
-}
-
-func newTerminalWithOptions(options Options) (*terminal, error) {
-	info, err := os.Stdin.Stat()
-	if err != nil || info.Mode()&os.ModeCharDevice == 0 { return nil, fmt.Errorf("stdin is not an interactive terminal") }
-	stty, err := exec.LookPath("stty")
-	if err != nil { return nil, fmt.Errorf("stty was not found") }
-	if !options.SizeBypass {
-		sizeBytes, sizeErr := exec.Command(stty, "size").Output()
-		if sizeErr != nil { return nil, fmt.Errorf("could not read terminal size (use --size-bypass to override): %w", sizeErr) }
-		dimensions := strings.Fields(string(sizeBytes))
-		if len(dimensions) != 2 { return nil, fmt.Errorf("could not parse terminal size; use --size-bypass to override") }
-		rows, rowErr := strconv.Atoi(dimensions[0])
-		columns, colErr := strconv.Atoi(dimensions[1])
-		if rowErr != nil || colErr != nil { return nil, fmt.Errorf("could not parse terminal size; use --size-bypass to override") }
-		if rows < 24 || columns < 80 { return nil, fmt.Errorf("terminal is %dx%d; LNXForge needs at least 80x24 (use --size-bypass to override)", columns, rows) }
-	}
-	stateCommand := exec.Command(stty, "-g")
-	stateCommand.Stdin = os.Stdin
-	stateBytes, err := stateCommand.Output()
-	if err != nil { return nil, fmt.Errorf("could not read terminal settings: %w", err) }
-	state := strings.TrimSpace(string(stateBytes))
-	rawCommand := exec.Command(stty, "raw", "-echo", "opost", "onlcr")
-	rawCommand.Stdin = os.Stdin
-	if err := rawCommand.Run(); err != nil { return nil, fmt.Errorf("could not enable interactive terminal mode: %w", err) }
-	t := &terminal{state: state, reader: bufio.NewReader(os.Stdin), active: true, sizeBypass: options.SizeBypass}
-	fmt.Print("\x1b[?1049h\x1b[?25l")
-	return t, nil
-}
-
-func (t *terminal) Close() {
-	if t == nil || !t.active { return }
-	fmt.Print("\x1b[?25h\x1b[?1049l")
-	restoreCommand := exec.Command("stty", t.state)
-	restoreCommand.Stdin = os.Stdin
-	_ = restoreCommand.Run()
-	t.active = false
-}
-
-func (t *terminal) ReadLine(prompt string) (string, error) {
-	t.Close()
-	fmt.Print(prompt)
-	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil && line == "" { return "", err }
-	fresh, terminalErr := newTerminalWithOptions(Options{SizeBypass: t.sizeBypass})
-	if terminalErr != nil { return strings.TrimSpace(line), terminalErr }
-	*t = *fresh
-	return strings.TrimSpace(line), nil
-}
-
-func (t *terminal) ReadKey() (key, error) {
-	value, err := t.reader.ReadByte()
-	if err != nil { return keyOther, err }
-	switch value {
-	case 3: return keyCtrlC, nil
-	case 13, 10: return keyEnter, nil
-	case ' ': return keySpace, nil
-	case 'q', 'Q': return keyQuit, nil
-	case 's', 'S': return keyInstall, nil
-	case 'y', 'Y': return keyYes, nil
-	case 'n', 'N': return keyNo, nil
-	case 'p', 'P': return keySave, nil
-	case 'd', 'D': return keyDelete, nil
-	case 'a', 'A': return keyApply, nil
-	case 'l', 'L': return keySelectAll, nil
-	case '/': return keySearch, nil
-	case '[': return keyCategoryPrev, nil
-	case ']': return keyCategoryNext, nil
-	case 0x1b:
-		second, err := t.reader.ReadByte()
-		if err != nil || second != '[' { return keyOther, nil }
-		third, err := t.reader.ReadByte()
-		if err != nil { return keyOther, nil }
-		switch third {
-		case 'A': return keyUp, nil
-		case 'B': return keyDown, nil
-		}
-	}
-	return keyOther, nil
-}
-
-func (t *terminal) render(screen, version string, info system.Info, manager pkgmgr.Manager, cursor int, profiles []pkgmgr.Profile, stackSelected []bool, appCatalog []apps.App, appSelected []bool, themeCatalog []themes.Theme, themeSelected string, cleanupCandidates []debloat.Candidate, cleanupSelected []bool, savedProfiles []profile.Manifest, selectedProfile int, toolboxAction string, taskCatalog []tasks.Task, taskSelected map[string]bool, taskCategory string, taskQuery string, taskPlan tasks.Plan, message string) {
-	fmt.Print("\x1b[2J\x1b[H")
-	cyan := "\x1b[38;2;95;210;222m"
-	muted := "\x1b[38;2;139;151;160m"
-	white := "\x1b[38;2;235;240;242m"
-	green := "\x1b[38;2;123;211;159m"
-	red := "\x1b[38;2;232;125;125m"
-	reset := "\x1b[0m"
-	fmt.Printf("%s╭──────────────────────────────────────────────────────────────────────╮%s\n", muted, reset)
-	fmt.Printf("%s│%s  %sLNXFORGE%s  %s· Linux workstation control center%s                 %s│%s\n", muted, reset, cyan, reset, muted, reset, muted, reset)
-	fmt.Printf("%s│%s  %sYour Linux. Your stack. Your control.%s                    %s%8s%s %s│%s\n", muted, reset, white, reset, muted, version, muted, muted, reset)
-	fmt.Printf("%s╰──────────────────────────────────────────────────────────────────────╯%s\n", muted, reset)
-	fmt.Printf("  %s%s%s  ·  %s%s%s  ·  %s%s%s\n\n", cyan, info.PrettyName, reset, muted, info.Desktop, reset, muted, manager.Kind, reset)
-	if message != "" { fmt.Printf("  %s%s%s\n\n", red, message, reset) }
-
-	switch screen {
-	case "home":
-		fmt.Printf("  %sCONTROL CENTER%s\n\n", cyan, reset)
-		items := []string{"Guided developer setup", "Software catalog", "Unified task catalog (5 categories)", "Desktop customization", "Software debloater", "Workstation toolbox", "Workstation profiles", "Flutter / Android SDKs", "System overview", "Run diagnostics", "Update system packages", "About LNXForge", "Exit"}
-		for index, item := range items {
-			if index == cursor { fmt.Printf("  %s❯  %-64s%s\n", cyan, item, reset) } else { fmt.Printf("     %s\n", item) }
-		}
-		fmt.Printf("\n  %s↑/↓ Navigate   Enter Select   q Quit%s\n", muted, reset)
-
-
-	case "tasks":
-			visibleTasks := filterTasks(taskCatalog, taskCategory, taskQuery)
-			switch pressed {
-			case keyUp:
-				if len(visibleTasks) > 0 { cursor = (cursor - 1 + len(visibleTasks)) % len(visibleTasks) }
-			case keyDown:
-				if len(visibleTasks) > 0 { cursor = (cursor + 1) % len(visibleTasks) }
-			case keySpace, keyEnter:
-				if cursor < len(visibleTasks) {
-					item := visibleTasks[cursor]
-					if taskSelected[item.ID] {
-						delete(taskSelected, item.ID)
-					} else if !item.MultiSelect {
-						for id := range taskSelected { delete(taskSelected, id) }
-						taskSelected[item.ID] = true
-					} else {
-						for id := range taskSelected {
-							selected, ok := tasks.Find(taskCatalog, id)
-							if ok && !selected.MultiSelect { delete(taskSelected, id) }
-						}
-						taskSelected[item.ID] = true
-					}
-				}
-			case keySelectAll:
-				allSelected := len(visibleTasks) > 0
-				for _, item := range visibleTasks {
-					if item.MultiSelect && !taskSelected[item.ID] { allSelected = false }
-				}
-				for _, item := range visibleTasks {
-					if item.MultiSelect {
-						if allSelected { delete(taskSelected, item.ID) } else { taskSelected[item.ID] = true }
-					} else if !allSelected {
-						delete(taskSelected, item.ID)
-					}
-				}
-			case keySearch:
-				query, lineErr := t.ReadLine("Search task name/description (empty clears): ")
-				if lineErr != nil { message = lineErr.Error() } else { taskQuery = strings.TrimSpace(query) }
-				cursor = 0
-			case keyCategoryPrev, keyCategoryNext:
-				categories := []string{"All", "Applications Setup", "Gaming", "Security", "System Setup", "Utilities"}
-				current := 0
-				for index, category := range categories { if category == taskCategory { current = index; break } }
-				if pressed == keyCategoryPrev { current = (current - 1 + len(categories)) % len(categories) } else { current = (current + 1) % len(categories) }
-				taskCategory = categories[current]
-				cursor = 0
-			case keyInstall:
-				var selectedIDs []string
-				for id, selected := range taskSelected { if selected { selectedIDs = append(selectedIDs, id) } }
-				taskPlan, err = tasks.BuildPlan(taskCatalog, selectedIDs, manager.Kind)
-				if err != nil { message = err.Error() } else { message = ""; screen = "tasks-preview" }
-			case keyQuit: screen, cursor, message = "home", 0, ""
-			}
-
-		case "tasks-preview":
-			switch pressed {
-			case keyYes:
-				t.Close()
-				fmt.Print(tasks.Preview(taskPlan, manager))
-				fmt.Println("\nExecuting selected tasks. Completed changes are not automatically rolled back.")
-				err = tasks.Execute(taskPlan, manager, info)
-				if err != nil { fmt.Fprintf(os.Stderr, "\nTask execution failed: %v\n", err) } else { fmt.Println("\nTask execution completed.") }
-				waitForEnter()
-				return err
-			case keyNo, keyQuit: screen = "tasks"
-			}
-
 		case "setup":
 			switch pressed {
 			case keyUp: cursor = (cursor - 1 + len(profiles)) % len(profiles)
@@ -638,7 +370,275 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 			}
 
 
-	
+
+		case "tasks":
+			visibleTasks := filterTasks(taskCatalog, taskCategory, taskQuery)
+			switch pressed {
+			case keyUp:
+				if len(visibleTasks) > 0 { cursor = (cursor - 1 + len(visibleTasks)) % len(visibleTasks) }
+			case keyDown:
+				if len(visibleTasks) > 0 { cursor = (cursor + 1) % len(visibleTasks) }
+			case keySpace, keyEnter:
+				if cursor < len(visibleTasks) {
+					item := visibleTasks[cursor]
+					if taskSelected[item.ID] {
+						delete(taskSelected, item.ID)
+					} else if !item.MultiSelect {
+						for id := range taskSelected { delete(taskSelected, id) }
+						taskSelected[item.ID] = true
+					} else {
+						for id := range taskSelected {
+							selected, ok := tasks.Find(taskCatalog, id)
+							if ok && !selected.MultiSelect { delete(taskSelected, id) }
+						}
+						taskSelected[item.ID] = true
+					}
+				}
+			case keySelectAll:
+				allSelected := len(visibleTasks) > 0
+				for _, item := range visibleTasks {
+					if item.MultiSelect && !taskSelected[item.ID] { allSelected = false }
+				}
+				for _, item := range visibleTasks {
+					if item.MultiSelect {
+						if allSelected { delete(taskSelected, item.ID) } else { taskSelected[item.ID] = true }
+					} else if !allSelected {
+						delete(taskSelected, item.ID)
+					}
+				}
+			case keySearch:
+				query, lineErr := t.ReadLine("Search task name/description (empty clears): ")
+				if lineErr != nil { message = lineErr.Error() } else { taskQuery = strings.TrimSpace(query) }
+				cursor = 0
+			case keyCategoryPrev, keyCategoryNext:
+				categories := []string{"All", "Applications Setup", "Gaming", "Security", "System Setup", "Utilities"}
+				current := 0
+				for index, category := range categories { if category == taskCategory { current = index; break } }
+				if pressed == keyCategoryPrev { current = (current - 1 + len(categories)) % len(categories) } else { current = (current + 1) % len(categories) }
+				taskCategory = categories[current]
+				cursor = 0
+			case keyInstall:
+				var selectedIDs []string
+				for id, selected := range taskSelected { if selected { selectedIDs = append(selectedIDs, id) } }
+				taskPlan, err = tasks.BuildPlan(taskCatalog, selectedIDs, manager.Kind)
+				if err != nil { message = err.Error() } else { message = ""; screen = "tasks-preview" }
+			case keyQuit: screen, cursor, message = "home", 0, ""
+			}
+
+		case "tasks-preview":
+			switch pressed {
+			case keyYes:
+				t.Close()
+				fmt.Print(tasks.Preview(taskPlan, manager))
+				fmt.Println("\nExecuting selected tasks. Completed changes are not automatically rolled back.")
+				err = tasks.Execute(taskPlan, manager, info)
+				if err != nil { fmt.Fprintf(os.Stderr, "\nTask execution failed: %v\n", err) } else { fmt.Println("\nTask execution completed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen = "tasks"
+			}
+
+		case "desktop":
+			switch pressed {
+			case keyUp: cursor = (cursor - 1 + 2) % 2
+			case keyDown: cursor = (cursor + 1) % 2
+			case keyEnter:
+				if cursor == 0 {
+					themeReturnScreen = "desktop"
+					screen, cursor = "themes", 0
+				} else {
+					screen = "desktop-preview"
+				}
+			case keyQuit: screen, cursor = "home", 0
+			}
+
+		case "desktop-preview":
+			switch pressed {
+			case keyYes:
+				t.Close()
+				fmt.Println("LNXForge · GNOME desktop utilities")
+				err = toolbox.InstallDesktopTools(info, manager)
+				if err != nil { fmt.Fprintf(os.Stderr, "\nDesktop customization failed: %v\n", err) } else { fmt.Println("\nGNOME Tweaks and Extension Manager installed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen, cursor = "desktop", 0
+			}
+
+		case "toolbox":
+			switch pressed {
+			case keyUp: cursor = (cursor - 1 + 5) % 5
+			case keyDown: cursor = (cursor + 1) % 5
+			case keyEnter:
+				actions := []string{"virtualization", "security", "hardware-check", "hardware", "devtools"}
+				if cursor >= 0 && cursor < len(actions) {
+					toolboxAction = actions[cursor]
+					if toolboxAction == "hardware-check" {
+						t.Close()
+						fmt.Print(toolbox.HardwareReport())
+						waitForEnter()
+						return nil
+					}
+					screen = "toolbox-preview"
+				}
+			case keyQuit: screen, cursor = "home", 0
+			}
+
+		case "toolbox-preview":
+			switch pressed {
+			case keyYes:
+				t.Close()
+				switch toolboxAction {
+				case "virtualization":
+					fmt.Println("LNXForge · Installing QEMU / KVM / libvirt")
+					err = toolbox.InstallBundle("virtualization", manager)
+					if err == nil { err = toolbox.ConfigureVirtualization() }
+				case "security":
+					fmt.Println("LNXForge · Installing authorized security lab tools")
+					err = toolbox.InstallBundle("security", manager)
+				case "hardware":
+					fmt.Println("LNXForge · Installing hardware diagnostics")
+					err = toolbox.InstallBundle("hardware", manager)
+				case "devtools":
+					fmt.Println("LNXForge · Installing developer utilities")
+					err = toolbox.InstallAllDeveloperTools(manager)
+				default:
+					err = fmt.Errorf("unknown toolbox action %q", toolboxAction)
+				}
+				if err != nil { fmt.Fprintf(os.Stderr, "\nOperation failed: %v\n", err) } else { fmt.Println("\nOperation completed.") }
+				if toolboxAction == "virtualization" { fmt.Println("Log out and back in if your user was added to the libvirt/kvm groups.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen, cursor = "toolbox", 0
+			}
+
+		case "update":
+			switch pressed {
+			case keyYes:
+				if !manager.Available() { screen = "home"; continue }
+				t.Close()
+				fmt.Println("LNXForge · Updating system packages")
+				err = manager.Update()
+				if err != nil { fmt.Fprintf(os.Stderr, "\nUpdate failed: %v\n", err) } else { fmt.Println("\nSystem update completed.") }
+				waitForEnter()
+				return err
+			case keyNo, keyQuit: screen, cursor = "home", 0
+			}
+
+		case "system", "doctor", "about":
+			if pressed == keyQuit || pressed == keyEnter { screen, cursor = "home", 0 }
+		}
+	}
+}
+
+func newTerminal() (*terminal, error) {
+	return newTerminalWithOptions(Options{})
+}
+
+func newTerminalWithOptions(options Options) (*terminal, error) {
+	info, err := os.Stdin.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 { return nil, fmt.Errorf("stdin is not an interactive terminal") }
+	stty, err := exec.LookPath("stty")
+	if err != nil { return nil, fmt.Errorf("stty was not found") }
+	if !options.SizeBypass {
+		sizeBytes, sizeErr := exec.Command(stty, "size").Output()
+		if sizeErr != nil { return nil, fmt.Errorf("could not read terminal size (use --size-bypass to override): %w", sizeErr) }
+		dimensions := strings.Fields(string(sizeBytes))
+		if len(dimensions) != 2 { return nil, fmt.Errorf("could not parse terminal size; use --size-bypass to override") }
+		rows, rowErr := strconv.Atoi(dimensions[0])
+		columns, colErr := strconv.Atoi(dimensions[1])
+		if rowErr != nil || colErr != nil { return nil, fmt.Errorf("could not parse terminal size; use --size-bypass to override") }
+		if rows < 24 || columns < 80 { return nil, fmt.Errorf("terminal is %dx%d; LNXForge needs at least 80x24 (use --size-bypass to override)", columns, rows) }
+	}
+	stateCommand := exec.Command(stty, "-g")
+	stateCommand.Stdin = os.Stdin
+	stateBytes, err := stateCommand.Output()
+	if err != nil { return nil, fmt.Errorf("could not read terminal settings: %w", err) }
+	state := strings.TrimSpace(string(stateBytes))
+	rawCommand := exec.Command(stty, "raw", "-echo", "opost", "onlcr")
+	rawCommand.Stdin = os.Stdin
+	if err := rawCommand.Run(); err != nil { return nil, fmt.Errorf("could not enable interactive terminal mode: %w", err) }
+	t := &terminal{state: state, reader: bufio.NewReader(os.Stdin), active: true, sizeBypass: options.SizeBypass}
+	fmt.Print("\x1b[?1049h\x1b[?25l")
+	return t, nil
+}
+
+func (t *terminal) Close() {
+	if t == nil || !t.active { return }
+	fmt.Print("\x1b[?25h\x1b[?1049l")
+	restoreCommand := exec.Command("stty", t.state)
+	restoreCommand.Stdin = os.Stdin
+	_ = restoreCommand.Run()
+	t.active = false
+}
+
+func (t *terminal) ReadLine(prompt string) (string, error) {
+	t.Close()
+	fmt.Print(prompt)
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && line == "" { return "", err }
+	fresh, terminalErr := newTerminalWithOptions(Options{SizeBypass: t.sizeBypass})
+	if terminalErr != nil { return strings.TrimSpace(line), terminalErr }
+	*t = *fresh
+	return strings.TrimSpace(line), nil
+}
+
+func (t *terminal) ReadKey() (key, error) {
+	value, err := t.reader.ReadByte()
+	if err != nil { return keyOther, err }
+	switch value {
+	case 3: return keyCtrlC, nil
+	case 13, 10: return keyEnter, nil
+	case ' ': return keySpace, nil
+	case 'q', 'Q': return keyQuit, nil
+	case 's', 'S': return keyInstall, nil
+	case 'y', 'Y': return keyYes, nil
+	case 'n', 'N': return keyNo, nil
+	case 'p', 'P': return keySave, nil
+	case 'd', 'D': return keyDelete, nil
+	case 'a', 'A': return keyApply, nil
+	case 'l', 'L': return keySelectAll, nil
+	case '/': return keySearch, nil
+	case '[': return keyCategoryPrev, nil
+	case ']': return keyCategoryNext, nil
+	case 0x1b:
+		second, err := t.reader.ReadByte()
+		if err != nil || second != '[' { return keyOther, nil }
+		third, err := t.reader.ReadByte()
+		if err != nil { return keyOther, nil }
+		switch third {
+		case 'A': return keyUp, nil
+		case 'B': return keyDown, nil
+		}
+	}
+	return keyOther, nil
+}
+
+func (t *terminal) render(screen, version string, info system.Info, manager pkgmgr.Manager, cursor int, profiles []pkgmgr.Profile, stackSelected []bool, appCatalog []apps.App, appSelected []bool, themeCatalog []themes.Theme, themeSelected string, cleanupCandidates []debloat.Candidate, cleanupSelected []bool, savedProfiles []profile.Manifest, selectedProfile int, toolboxAction string, taskCatalog []tasks.Task, taskSelected map[string]bool, taskCategory string, taskQuery string, taskPlan tasks.Plan, message string) {
+	fmt.Print("\x1b[2J\x1b[H")
+	cyan := "\x1b[38;2;95;210;222m"
+	muted := "\x1b[38;2;139;151;160m"
+	white := "\x1b[38;2;235;240;242m"
+	green := "\x1b[38;2;123;211;159m"
+	red := "\x1b[38;2;232;125;125m"
+	reset := "\x1b[0m"
+	fmt.Printf("%s╭──────────────────────────────────────────────────────────────────────╮%s\n", muted, reset)
+	fmt.Printf("%s│%s  %sLNXFORGE%s  %s· Linux workstation control center%s                 %s│%s\n", muted, reset, cyan, reset, muted, reset, muted, reset)
+	fmt.Printf("%s│%s  %sYour Linux. Your stack. Your control.%s                    %s%8s%s %s│%s\n", muted, reset, white, reset, muted, version, muted, muted, reset)
+	fmt.Printf("%s╰──────────────────────────────────────────────────────────────────────╯%s\n", muted, reset)
+	fmt.Printf("  %s%s%s  ·  %s%s%s  ·  %s%s%s\n\n", cyan, info.PrettyName, reset, muted, info.Desktop, reset, muted, manager.Kind, reset)
+	if message != "" { fmt.Printf("  %s%s%s\n\n", red, message, reset) }
+
+	switch screen {
+	case "home":
+		fmt.Printf("  %sCONTROL CENTER%s\n\n", cyan, reset)
+		items := []string{"Guided developer setup", "Software catalog", "Unified task catalog (5 categories)", "Desktop customization", "Software debloater", "Workstation toolbox", "Workstation profiles", "Flutter / Android SDKs", "System overview", "Run diagnostics", "Update system packages", "About LNXForge", "Exit"}
+		for index, item := range items {
+			if index == cursor { fmt.Printf("  %s❯  %-64s%s\n", cyan, item, reset) } else { fmt.Printf("     %s\n", item) }
+		}
+		fmt.Printf("\n  %s↑/↓ Navigate   Enter Select   q Quit%s\n", muted, reset)
+
+
+
 	case "tasks":
 		visibleTasks := filterTasks(taskCatalog, taskCategory, taskQuery)
 		fmt.Printf("  %sUNIFIED TASK CATALOG%s\n\n", cyan, reset)
@@ -900,14 +900,11 @@ func (t *terminal) render(screen, version string, info system.Info, manager pkgm
 	}
 }
 
-
 func filterTasks(items []tasks.Task, category, query string) []tasks.Task {
 	filtered := tasks.Search(items, query)
 	if category == "" || category == "All" { return filtered }
 	var result []tasks.Task
-	for _, item := range filtered {
-		if item.Category == category { result = append(result, item) }
-	}
+	for _, item := range filtered { if item.Category == category { result = append(result, item) } }
 	return result
 }
 
