@@ -16,6 +16,7 @@ import (
 	"github.com/icrmahin/LNXForge/internal/system"
 	"github.com/icrmahin/LNXForge/internal/themes"
 	"github.com/icrmahin/LNXForge/internal/tui"
+	"github.com/icrmahin/LNXForge/internal/workstation"
 )
 
 func Run(version string, args []string) int {
@@ -286,30 +287,28 @@ func runProfiles(args []string, manager pkgmgr.Manager, info system.Info) int {
 }
 
 func applyProfile(manifest profile.Manifest, manager pkgmgr.Manager, info system.Info) int {
+	plan, err := workstation.PrepareProfile(manifest, manager, info)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Profile preflight failed: %v\n", err)
+		return 1
+	}
+	fmt.Printf("LNXForge · Workstation profile review\n")
 	fmt.Printf("Profile: %s\n", manifest.Name)
 	fmt.Printf("Stacks: %s\n", strings.Join(manifest.Stacks, ", "))
-	fmt.Printf("Applications: %s\n", strings.Join(manifest.Applications, ", "))
-	fmt.Printf("Theme: %s · Shell preference: %s\n", valueOrUnknown(manifest.Theme), valueOrUnknown(manifest.Shell))
-	plan := pkgmgr.BuildPlan(manifest.Stacks, manager.Kind)
-	fmt.Printf("Packages: %s\n", strings.Join(plan.Packages, ", "))
-	if len(plan.Unsupported) > 0 { fmt.Printf("Unavailable on this package manager: %s\n", strings.Join(plan.Unsupported, ", ")) }
+	fmt.Printf("Packages: %s\n", strings.Join(plan.Packages.Packages, ", "))
+	fmt.Printf("Applications: %s\n", strings.Join(plan.Applications, ", "))
+	fmt.Printf("Theme: %s · Shell preference: %s\n", valueOrUnknown(plan.Theme), valueOrUnknown(plan.Shell))
+	fmt.Printf("Flutter SDK: %t · Android SDK: %t\n", plan.Flutter, plan.Android)
+	for _, note := range plan.Notes { fmt.Printf("Note: %s\n", note) }
+	if len(plan.Packages.Unsupported) > 0 {
+		fmt.Printf("Unavailable package mappings: %s\n", strings.Join(plan.Packages.Unsupported, ", "))
+	}
+	fmt.Println("\nProfile actions run sequentially. If a later action fails, earlier installations are not rolled back.")
 	if !confirm("Apply this workstation profile? [y/N] ") { fmt.Println("Cancelled."); return 0 }
-	if len(plan.Packages) > 0 {
-		if err := manager.Install(plan.Packages); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
+	if err := workstation.ApplyProfile(manifest, manager, info); err != nil {
+		fmt.Fprintf(os.Stderr, "Profile application stopped: %v\n", err)
+		return 1
 	}
-	if len(manifest.Applications) > 0 {
-		if err := apps.Install(manifest.Applications, manager); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
-	}
-	if manifest.Theme != "" {
-		if err := themes.Install(manifest.Theme, info, manager); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
-	}
-	if manifest.Android {
-		if err := sdk.InstallAndroid(); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
-	}
-	if manifest.Flutter {
-		if err := sdk.InstallFlutter(); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
-	}
-	if manifest.Shell != "" { fmt.Printf("Shell preference %q was recorded but shell changes are not yet automated.\n", manifest.Shell) }
 	fmt.Println("Profile application completed.")
 	return 0
 }
@@ -353,7 +352,25 @@ func runDebloat(args []string, manager pkgmgr.Manager) int {
 			}
 			fmt.Printf("  %-8s %s\n", item.Source, item.Name)
 		}
-		fmt.Println("Selected packages/apps will be removed. Review the exact selection.")
+		var systemPackages, flatpakIDs []string
+		for _, item := range requested {
+			if item.Source == "system" { systemPackages = append(systemPackages, item.Name) }
+			if item.Source == "flatpak" { flatpakIDs = append(flatpakIDs, item.Name) }
+		}
+		if len(systemPackages) > 0 {
+			fmt.Println("\nNative package-manager removal simulation:")
+			preview, previewErr := manager.PreviewRemove(systemPackages)
+			if previewErr != nil {
+				fmt.Fprintf(os.Stderr, "Could not safely preview package removal: %v\n", previewErr)
+				return 1
+			}
+			fmt.Println(preview)
+		}
+		if len(flatpakIDs) > 0 {
+			fmt.Println("\nFlatpak applications selected (their app data is retained):")
+			for _, id := range flatpakIDs { fmt.Printf("  · %s\n", id) }
+		}
+		fmt.Println("\nOnly the reviewed selection will be requested. Review the native transaction above.")
 		if !confirm("Remove selected candidates? [y/N] ") { fmt.Println("Cancelled."); return 0 }
 		if err := debloat.Remove(manager, requested); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
 		fmt.Println("Selected cleanup completed.")
