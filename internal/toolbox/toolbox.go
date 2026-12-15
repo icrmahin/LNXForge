@@ -531,7 +531,7 @@ func commandOutput(path string) string {
 	if err != nil {
 		return "unavailable"
 	}
-	return strings.TrimSpace(output)
+	return strings.TrimSpace(string(output))
 }
 
 func pathExists(path string) bool {
