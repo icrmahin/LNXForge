@@ -231,10 +231,22 @@ func applyFirewalldBaseline(firewallCmd string) error {
 	if err := runPrivileged(firewallCmd, "--set-default-zone=public"); err != nil {
 		return fmt.Errorf("setting Firewalld public zone: %w", err)
 	}
-	for _, service := range []string{"ssh", "http", "https"} {
+	for _, service := range []string{"http", "https"} {
 		if err := runPrivileged(firewallCmd, "--permanent", "--zone=public", "--add-service="+service); err != nil {
 			return fmt.Errorf("allowing Firewalld service %s: %w", service, err)
 		}
+	}
+	sshPort := detectedSSHPort()
+	if sshPort == "22" {
+		if err := runPrivileged(firewallCmd, "--permanent", "--zone=public", "--add-service=ssh"); err != nil {
+			return fmt.Errorf("allowing Firewalld SSH service: %w", err)
+		}
+	} else if sshPort != "" {
+		if err := runPrivileged(firewallCmd, "--permanent", "--zone=public", "--add-port="+sshPort+"/tcp"); err != nil {
+			return fmt.Errorf("allowing Firewalld SSH port %s: %w", sshPort, err)
+		}
+	} else {
+		fmt.Println("No active SSH listener detected; SSH was not opened in the Firewalld baseline.")
 	}
 	if err := runPrivileged(firewallCmd, "--reload"); err != nil {
 		return fmt.Errorf("reloading Firewalld: %w", err)

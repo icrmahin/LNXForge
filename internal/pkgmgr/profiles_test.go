@@ -108,3 +108,26 @@ func TestPreviewRemoveRejectsFailedSimulation(t *testing.T) {
 		t.Fatal("failed DNF simulation was accepted")
 	}
 }
+
+func TestInstallArgsSupportsAlpineVoidAndSolus(t *testing.T) {
+	cases := map[string][]string{
+		"apk": {"add", "--no-cache", "git"},
+		"xbps": {"install", "-Sy", "git"},
+		"eopkg": {"install", "-y", "git"},
+	}
+	for manager, want := range cases {
+		got := New(manager, "/usr/bin/manager").installArgs([]string{"git"})
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s install args = %#v; want %#v", manager, got, want)
+		}
+	}
+}
+
+func TestExtendedPackageMappings(t *testing.T) {
+	for _, manager := range []string{"apt", "dnf", "pacman", "zypper", "apk", "xbps", "eopkg"} {
+		plan := ResolvePackages([]string{"fstrim-utils"}, manager)
+		if len(plan.Packages) == 0 {
+			t.Errorf("fstrim-utils has no package mapping for %s", manager)
+		}
+	}
+}

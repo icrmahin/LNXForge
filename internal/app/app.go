@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"errors"
 	"os"
-	"path/filepath"
 	"encoding/json"
 	"fmt"
 	"os/exec"
