@@ -9,7 +9,7 @@ The installer downloads published GitHub Release assets; it cannot install from 
 Check whether the binary exists:
 
 ```sh
-ls -l "$HOME/.local/bin/lnxforge"
+ls -l "$HOME/.local/bin/lnxforge" "$HOME/.local/bin/lnx"
 printf '%s\n' "$PATH"
 ```
 
@@ -86,9 +86,9 @@ Linux hardware acceleration requires KVM. Check that `/dev/kvm` exists and that 
 When reporting an issue, include:
 
 ```sh
-lnxforge version
-lnxforge system
-lnxforge doctor
+lnx version
+lnx system
+lnx doctor
 ```
 
 Also include the exact command, full error output, distribution/version, architecture and desktop environment. Remove usernames, hostnames, paths or other private information before posting logs publicly.

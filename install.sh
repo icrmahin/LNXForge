@@ -75,8 +75,15 @@ tar -xzf "$TMP_DIR/$ASSET" -C "$TMP_DIR"
 [ -f "$TMP_DIR/lnxforge" ] || fail "The release archive does not contain the lnxforge executable."
 
 mkdir -p "$INSTALL_DIR"
+if [ -e "$INSTALL_DIR/lnx" ] || [ -L "$INSTALL_DIR/lnx" ]; then
+  if [ ! -L "$INSTALL_DIR/lnx" ] || [ "$(readlink "$INSTALL_DIR/lnx")" != "lnxforge" ]; then
+    fail "Refusing to overwrite an existing path: $INSTALL_DIR/lnx"
+  fi
+fi
 install -m 0755 "$TMP_DIR/lnxforge" "$INSTALL_DIR/lnxforge"
+ln -sfn lnxforge "$INSTALL_DIR/lnx"
 printf '  Installed: %s/lnxforge\n' "$INSTALL_DIR"
+printf '  Alias:     %s/lnx\n' "$INSTALL_DIR"
 
 case ":${PATH}:" in
   *":$INSTALL_DIR:"*) PATH_READY=1 ;;
@@ -105,5 +112,5 @@ if [ "$PATH_READY" -eq 0 ] && [ "$INSTALL_DIR" = "$HOME/.local/bin" ]; then
 fi
 
 printf '\n  LNXForge is installed. Open a new terminal, then run:\n\n'
-printf '    lnxforge\n\n'
-printf '  Other commands: lnxforge setup | system | doctor | update\n\n'
+printf '    lnxforge\n'\nprintf '    lnx\n\n'
+printf '  Other commands: lnx setup | system | doctor | update | uninstall\n\n'

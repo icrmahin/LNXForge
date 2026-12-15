@@ -2,15 +2,17 @@
 
 ## First launch
 
-Run:
+Run either command:
 
 ```sh
+lnx
+# or
 lnxforge
 ```
 
 The interactive terminal control center is keyboard-driven. Use the arrow keys to move, Enter to open or confirm, Space to toggle selections, and `q` to go back or quit where shown. A real interactive terminal and `stty` are required.
 
-For guided developer setup, run `lnxforge setup`.
+For guided developer setup, run `lnx setup` (or `lnxforge setup`). `lnx` is installed as an alias to the same executable.
 
 ## Inspect your machine
 

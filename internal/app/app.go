@@ -51,6 +51,8 @@ func Run(version string, args []string) int {
 		return 0
 	case "update", "upgrade":
 		return runUpdate(manager)
+	case "uninstall", "delete":
+		return runUninstall(args[1:])
 	case "apps":
 		return runApps(args[1:], manager)
 	case "themes", "theme":
@@ -77,6 +79,8 @@ Usage:
   lnxforge system                  Show detected distribution, desktop and shell
   lnxforge doctor                  Run environment diagnostics
   lnxforge update                  Preview and confirm a native system update
+  lnxforge uninstall [--yes]      Remove LNXForge and its lnx alias
+  lnxforge delete [--yes]         Alias for uninstall
   lnxforge apps list               Browse the application catalog
   lnxforge apps installed          List installed Flatpak applications
   lnxforge apps install <ID...>    Install catalog applications

@@ -16,9 +16,11 @@ curl -fsSL https://raw.githubusercontent.com/icrmahin/LNXForge/main/install.sh |
 
 The installer downloads the matching binary from GitHub Releases, verifies its SHA-256 checksum and installs it under `~/.local/bin`. It does not require root privileges, Go or Git. A published release is required; if no release is available yet, use the source build below.
 
-Then start LNXForge:
+Then start LNXForge with either command:
 
 ```sh
+lnx
+# or
 lnxforge
 ```
 
@@ -49,7 +51,7 @@ Desktop and shell detection are independent of package-manager selection. The te
 
 | Command | Action |
 | --- | --- |
-| `lnxforge` | Open the interactive control center |
+| `lnx` / `lnxforge` | Open the interactive control center |
 | `lnxforge setup` | Guided developer setup |
 | `lnxforge system` | Show detected system details |
 | `lnxforge doctor` | Run environment diagnostics |
@@ -59,7 +61,7 @@ Desktop and shell detection are independent of package-manager selection. The te
 | `lnxforge debloat ...` | Scan and remove reviewed cleanup candidates |
 | `lnxforge profile ...` | Manage workstation profiles |
 | `lnxforge sdk ...` | Manage Flutter and Android SDKs |
-| `lnxforge version` | Print the installed version |
+| `lnxforge version` | Print the installed version |\n| `lnx uninstall` | Remove LNXForge binaries and the `lnx` alias |
 | `lnxforge help` | Show all CLI commands |
 
 **Important:** `lnxforge update` updates the Linux operating system, not LNXForge. Re-run the installer to upgrade the LNXForge executable.
