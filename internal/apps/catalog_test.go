@@ -23,3 +23,33 @@ func TestValidateIDsDeduplicates(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if len(ids) != 1 { t.Fatalf("expected one ID, got %#v", ids) }
 }
+
+func TestCatalogContainsCurrentAppIDs(t *testing.T) {
+	required := []string{
+		"org.mozilla.firefox",
+		"com.brave.Browser",
+		"org.chromium.Chromium",
+		"com.google.Chrome",
+		"com.vivaldi.Vivaldi",
+		"com.visualstudio.code",
+		"com.vscodium.codium",
+		"dev.zed.Zed",
+		"io.neovim.nvim",
+		"com.sublimehq.SublimeText",
+		"md.obsidian.Obsidian",
+	}
+	for _, id := range required {
+		if _, ok := Find(id); !ok { t.Errorf("catalog is missing %q", id) }
+	}
+	if _, ok := Find("com.obsidian.Obsidian"); ok { t.Error("obsolete Obsidian application ID should not be present") }
+	if _, ok := Find("com.sublimetext.three"); ok { t.Error("obsolete Sublime Text application ID should not be present") }
+}
+
+func TestValidateIDsExportedAPI(t *testing.T) {
+	if err := ValidateIDs([]string{"org.mozilla.firefox", "com.vivaldi.Vivaldi"}); err != nil {
+		t.Fatalf("valid IDs rejected: %v", err)
+	}
+	if err := ValidateIDs([]string{"org.example.unknown"}); err == nil {
+		t.Fatal("unknown app ID accepted")
+	}
+}
