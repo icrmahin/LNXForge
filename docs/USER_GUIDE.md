@@ -68,6 +68,55 @@ lnx software install-all
 
 In the TUI application catalog, press `l` to select every entry, then `s` to review the install plan.
 
+## Unified task catalogue
+
+The TUI includes five searchable task categories:
+
+| Category | Included areas |
+| --- | --- |
+| Applications Setup | Developer stacks and the Flathub software catalogue |
+| Gaming | Steam, Heroic, Lutris, Bottles, Proton tools, emulators, Wine/GameMode/MangoHud and Vulkan tools |
+| Security | Authorized network assessment tools, Lynis, rkhunter and UFW/Firewalld inspection/configuration |
+| System Setup | OS updates, cache cleanup, virtualization, multimedia codecs, PipeWire, Timeshift, SSD TRIM and zRAM |
+| Utilities | Printer/CUPS, Bluetooth, Wi-Fi, monitors, service inventory and SSH configuration inspection |
+
+Use `[` and `]` to change category, `/` to search, Space or Enter to select, `l` to select all compatible multi-select tasks in the current view, and `s` to review the selected plan. The review screen shows task descriptions, impact flags, native package commands and Flatpak application IDs. Press `y` only after reviewing the plan.
+
+CLI equivalents:
+
+```sh
+lnx tasks list
+lnx tasks list Gaming
+lnx tasks search firewall
+lnx tasks preview app:com.valvesoftware.Steam gaming:runtime
+lnx tasks run app:com.valvesoftware.Steam gaming:runtime
+```
+
+Task IDs are shown by `lnx tasks list`; use IDs rather than display names for CLI execution. Multi-select is limited to tasks explicitly marked as compatible. Single-select tasks such as OS updates, firewall baselines, virtualization setup and service/configuration changes cannot be combined with unrelated tasks.
+
+### TOML automation
+
+Create a TOML file with named tasks:
+
+```toml
+auto_execute = [
+  "Firefox",
+  "Steam",
+  "Gaming runtime dependencies"
+]
+skip_confirmation = false
+size_bypass = false
+```
+
+Run it with:
+
+```sh
+lnx --config ~/.config/lnxforge/automation.toml
+```
+
+`auto_execute` accepts task display names or task IDs. Unknown entries are reported and skipped. `skip_confirmation = true` is accepted only when every selected task is explicitly marked automation-safe; system updates, package cleanup, firewall changes, system-file edits, service changes and virtualization configuration remain confirmation-gated. `size_bypass = true` skips the TUI's 80x24 minimum-size check. Global aliases are `-c`, `-y` and `-s`.
+
+The parser supports the documented top-level keys only and rejects unknown keys, duplicate keys and malformed arrays/booleans. It is intentionally not a complete TOML implementation.
 ## GTK themes
 
 ```sh
@@ -241,6 +290,6 @@ The command asks before deleting. Use `--yes` to skip the confirmation. Saved pr
 
 ## Supported platforms and boundaries
 
-Package-manager adapters: APT (Debian/Ubuntu family), DNF (Fedora/RHEL family), Pacman (Arch family) and Zypper (openSUSE/SUSE family).
+Package-manager adapters: APT (Debian/Ubuntu family), DNF (Fedora/RHEL family), Pacman (Arch family), Zypper (openSUSE/SUSE family), APK (Alpine), XBPS (Void) and eopkg (Solus). Individual package mappings are capability-specific; an unmapped task is reported instead of borrowing a package name from another distribution.
 
 The TUI is terminal-based and can run in many desktop environments or headless sessions. Desktop-specific theme support is narrower than general CLI/TUI support. Release binaries target Linux x86_64 and AArch64. Other architectures and non-Linux systems are not currently supported.

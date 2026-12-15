@@ -139,6 +139,11 @@ func parseGlobalOptions(args []string) (globalOptions, []string, error) {
 			options.configPath = args[index]
 		case strings.HasPrefix(arg, "--config="):
 			options.configPath = strings.TrimPrefix(arg, "--config=")
+		case strings.HasPrefix(arg, "-c="):
+			options.configPath = strings.TrimPrefix(arg, "-c=")
+			if options.configPath == "" {
+				return options, nil, errors.New("-c requires a file path")
+			}
 			if options.configPath == "" {
 				return options, nil, errors.New("--config requires a file path")
 			}

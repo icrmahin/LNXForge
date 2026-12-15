@@ -29,6 +29,7 @@ See [Installation](docs/INSTALLATION.md) for pinned versions, custom install pat
 ## What it does
 
 - **Developer stacks:** essentials, JavaScript/TypeScript, Next.js/React, Expo/React Native, Python, Rust, Go, Flutter/Android and Containers/DevOps.
+- **Unified task catalogue:** five searchable categories for Applications Setup, Gaming, Security, System Setup and Utilities, with multi-select and reviewed task execution.
 - **Workstation toolbox:** QEMU/KVM virtualization, an authorized network-security lab, hardware diagnostics and developer utilities.
 - **Application catalog:** browsers, editors, graphics, office, communication, media and desktop utilities via per-user Flathub installs. Install individual apps or the entire catalog.
 - **Desktop customization:** Yaru, WhiteSur and Fluent GTK themes; GNOME Tweaks and Extension Manager on GNOME.
@@ -47,6 +48,19 @@ See [Installation](docs/INSTALLATION.md) for pinned versions, custom install pat
 | Zypper | openSUSE and SUSE |
 
 Desktop and shell detection are independent of package-manager selection. The terminal interface can run in GNOME, KDE Plasma, XFCE, Cinnamon, MATE, Budgie, LXQt, Hyprland, Sway and other terminal environments. Automatic GTK theme application is narrower: GNOME, Budgie, Cinnamon, MATE and XFCE. LNXForge binaries target Linux x86_64 and AArch64.
+
+## Unified task catalogue
+
+The interactive task catalogue is inspired by Linutil’s data-driven five-tab model, but uses LNXForge’s native Go task handlers and package adapters. Search descriptions, filter categories, select compatible tasks and review package/application/action plans before execution. The catalogue is a curated port, not a one-to-one copy of every upstream shell script.
+
+```sh
+lnx tasks list
+lnx tasks search gaming
+lnx tasks preview app:com.valvesoftware.Steam gaming:runtime
+lnx tasks run app:com.valvesoftware.Steam gaming:runtime
+```
+
+TUI controls: `[` / `]` cycle categories, `/` searches, Space selects, `l` selects all compatible tasks in the current view, and `s` opens the review screen. Tasks that change firewall rules, services, system configuration, or the OS itself require interactive review and cannot use confirmation bypass.
 
 ## Quick command reference
 

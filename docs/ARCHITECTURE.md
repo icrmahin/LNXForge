@@ -16,6 +16,8 @@ internal/debloat/      Read-only cleanup inventory and selected removal
 internal/profile/      Versioned, portable JSON profile storage
 internal/sdk/          Flutter and Google Android CLI / SDK automation
 internal/toolbox/      Virtualization, authorized security, hardware and developer tool installers
+internal/tasks/        Typed five-category task catalogue, plans, search and execution
+internal/config/       Strict top-level TOML automation settings
 internal/tui/          Keyboard-driven workstation control center
 install.sh             Release binary bootstrap installer
 .github/workflows/     CI and tagged cross-architecture releases
@@ -31,6 +33,8 @@ install.sh             Release binary bootstrap installer
 - **Debloat:** scan native orphan/unneeded packages and list installed Flatpaks for manual review. Simulate native package removal before confirmation, rescan selected candidates immediately before removal, and retain Flatpak app data by default.
 - **SDK manager:** download Flutter stable using its published SHA-256, install Google's Android CLI per-user, manage a dedicated Android SDK directory, and update Bash/Zsh/Fish environment files using a managed block.
 - **Workstation toolbox:** translate VM, security-lab, hardware and terminal bundles into native packages. Third-party developer installers are downloaded over HTTPS from allow-listed official origins. OpenCode Desktop is installed as a per-user AppImage after SHA-256 verification against the official GitHub release metadata.
+- **Task catalogue:** use typed task records grouped into five categories. A task may refer to a package key, developer stack, Flathub ID or a named Go action; the catalogue never evaluates arbitrary shell text. Plan generation rejects incompatible multi-select combinations and reports unsupported package mappings.
+- **Automation config:** parse a small, strict TOML subset. `auto_execute` resolves only known task names/IDs. Confirmation bypass is guarded by a task-level automation-safe allowlist.
 
 ## Native package adapters
 
@@ -38,6 +42,9 @@ install.sh             Release binary bootstrap installer
 - DNF: Fedora and RHEL-family distributions.
 - Pacman: Arch-family distributions. Install operations use a full system upgrade.
 - Zypper: openSUSE/SUSE distributions.
+- APK: Alpine Linux.
+- XBPS: Void Linux.
+- eopkg: Solus.
 
 Desktop and shell detection are independent of these adapters. LNXForge's TUI works in desktop and headless terminal sessions. Theme application is narrower: GNOME, Budgie, Cinnamon, MATE and XFCE have automatic GTK integration. KDE Plasma and other desktops are not modified automatically.
 

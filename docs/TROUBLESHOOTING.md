@@ -81,6 +81,17 @@ Run `lnx hardware check` to see which commands are available. Install the suppor
 
 Install with `lnx security install`. Only use network discovery or packet analysis on systems and networks you own or have explicit authorization to assess. Some Wireshark capture features require additional group or capability configuration by your distribution.
 
+## Task catalogue does not show an item
+
+Run `lnx tasks list` to see the task IDs and categories. `lnx tasks search <query>` searches names, IDs, categories and descriptions. A task can be visible while its native package mapping is unavailable on the current distribution; the preview shows unmapped package keys.
+
+## Automation config refuses to skip confirmation
+
+`skip_confirmation = true` only works for tasks marked automation-safe. OS updates, package cleanup, firewall changes, system-file edits, service enablement and virtualization configuration always require interactive review. Remove those entries from `auto_execute` or leave confirmation enabled.
+
+## TUI says the terminal is too small
+
+The TUI requires at least 80 columns by 24 rows. Resize the terminal, or use `--size-bypass` / `-s` to override the size check. The override does not change the actual terminal dimensions.
 ## Flutter or Android SDK installation fails
 
 Check connectivity, available disk space and write access to your home directory. Flutter's archive checksum is verified against Google's release manifest. Android SDK package installation uses Google's command-line tools.

@@ -1,0 +1,9 @@
+# LNXForge automation settings
+# Task names and IDs are accepted by auto_execute.
+auto_execute = [
+  "Firefox",
+  "Steam",
+  "Gaming runtime dependencies"
+]
+skip_confirmation = false
+size_bypass = false
