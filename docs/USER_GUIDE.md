@@ -159,6 +159,18 @@ lnxforge update
 
 This previews and confirms the native system package upgrade command for the detected package manager. It updates the operating system, not the LNXForge executable. Review the package manager's transaction carefully.
 
+## Remove LNXForge
+
+To remove only the LNXForge command-line program and its `lnx` alias:
+
+```sh
+lnx uninstall
+# or
+lnx delete
+```
+
+The command asks before deleting. Use `--yes` to skip the confirmation. Saved profiles, Flutter and Android SDKs, Flatpak applications, theme assets and system packages are left in place.
+
 ## Supported platforms and boundaries
 
 Package-manager adapters: APT (Debian/Ubuntu family), DNF (Fedora/RHEL family), Pacman (Arch family) and Zypper (openSUSE/SUSE family).

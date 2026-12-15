@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 func runUninstall(args []string) int {
@@ -15,35 +14,35 @@ func runUninstall(args []string) int {
 		case "--yes", "-y":
 			force = true
 		default:
-			fmt.Fprintf(os.Stderr, "Unknown uninstall option: %s\\nUsage: lnx uninstall [--yes]\\n", arg)
+			fmt.Fprintf(os.Stderr, "Unknown uninstall option: %s\nUsage: lnx uninstall [--yes]\n", arg)
 			return 2
 		}
 	}
 
 	executable, err := os.Executable()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Could not locate the running LNXForge executable: %v\\n", err)
+		fmt.Fprintf(os.Stderr, "Could not locate the running LNXForge executable: %v\n", err)
 		return 1
 	}
 	binaryPath, aliasPath, err := resolveInstallPaths(executable)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Could not safely identify the LNXForge installation: %v\\n", err)
+		fmt.Fprintf(os.Stderr, "Could not safely identify the LNXForge installation: %v\n", err)
 		return 1
 	}
 
 	fmt.Println("LNXForge · Uninstall")
-	fmt.Printf("  Executable: %s\\n", binaryPath)
+	fmt.Printf("  Executable: %s\n", binaryPath)
 	if isLNXAlias(aliasPath, binaryPath) {
-		fmt.Printf("  Alias:      %s\\n", aliasPath)
+		fmt.Printf("  Alias:      %s\n", aliasPath)
 	}
-	fmt.Println("\\nYour profiles, SDKs, themes, Flatpak apps and system packages will be kept.")
+	fmt.Println("\nYour profiles, SDKs, themes, Flatpak apps and system packages will be kept.")
 	if !force && !confirm("Remove LNXForge? [y/N] ") {
 		fmt.Println("Cancelled.")
 		return 0
 	}
 
 	if err := removeInstallFiles(binaryPath, aliasPath); err != nil {
-		fmt.Fprintf(os.Stderr, "Uninstall incomplete: %v\\n", err)
+		fmt.Fprintf(os.Stderr, "Uninstall incomplete: %v\n", err)
 		return 1
 	}
 	fmt.Println("LNXForge has been removed. User data and developer tools were left untouched.")
@@ -91,7 +90,7 @@ func removeInstallFiles(binaryPath, aliasPath string) error {
 				return fmt.Errorf("remove lnx alias: %w", err)
 			}
 		} else {
-			fmt.Printf("Leaving unrelated path untouched: %s\\n", aliasPath)
+			fmt.Printf("Leaving unrelated path untouched: %s\n", aliasPath)
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("inspect lnx alias: %w", err)
@@ -103,11 +102,3 @@ func removeInstallFiles(binaryPath, aliasPath string) error {
 	return nil
 }
 
-func uninstallCommand(args []string) bool {
-	for _, arg := range args {
-		if strings.TrimSpace(arg) != "" {
-			return false
-		}
-	}
-	return true
-}

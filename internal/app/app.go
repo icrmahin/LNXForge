@@ -81,6 +81,7 @@ Usage:
   lnxforge update                  Preview and confirm a native system update
   lnxforge uninstall [--yes]      Remove LNXForge and its lnx alias
   lnxforge delete [--yes]         Alias for uninstall
+  lnx uninstall [--yes]           Same command through the short alias
   lnxforge apps list               Browse the application catalog
   lnxforge apps installed          List installed Flatpak applications
   lnxforge apps install <ID...>    Install catalog applications

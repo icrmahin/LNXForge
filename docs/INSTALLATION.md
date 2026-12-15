@@ -105,7 +105,6 @@ lnx uninstall --yes
 
 Optionally remove the installer-managed PATH line from your shell startup file if you no longer use `~/.local/bin` for other tools.
 
-LNXForge does not automatically delete user profiles, Flutter, Android SDK files, Flatpak applications, or theme files during binary removal. Review and remove those separately if desired.
 
 ## Release availability
 
