@@ -118,6 +118,14 @@ func Import(source string) error {
 	var manifest Manifest
 	if err := json.Unmarshal(data, &manifest); err != nil { return fmt.Errorf("invalid profile JSON: %w", err) }
 	if manifest.SchemaVersion != SchemaVersion { return fmt.Errorf("profile schema %d is not supported", manifest.SchemaVersion) }
+	if err := validateName(manifest.Name); err != nil { return fmt.Errorf("imported profile name: %w", err) }
+	dir, err := Directory()
+	if err != nil { return err }
+	if _, err := os.Stat(filepath.Join(dir, manifest.Name+".json")); err == nil {
+		return fmt.Errorf("profile %q already exists; delete or rename it before importing", manifest.Name)
+	} else if !os.IsNotExist(err) {
+		return fmt.Errorf("checking existing profile: %w", err)
+	}
 	return Save(manifest)
 }
 
