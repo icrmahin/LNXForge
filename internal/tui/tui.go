@@ -62,6 +62,7 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 	appSelected := make([]bool, len(appCatalog))
 	themeCatalog := themes.Catalog()
 	themeSelected := ""
+	themeReturnScreen := "home"
 	var cleanupCandidates []debloat.Candidate
 	cleanupSelected := []bool{}
 	savedProfiles := []profile.Manifest{}
@@ -167,7 +168,7 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 			case keyEnter, keyInstall:
 				themeSelected = themeCatalog[cursor].ID
 				screen = "themes-preview"
-			case keyQuit: screen, cursor = "home", 0
+			case keyQuit: screen, cursor = themeReturnScreen, 0
 			}
 
 		case "themes-preview":
@@ -355,6 +356,7 @@ func Run(version string, info system.Info, manager pkgmgr.Manager, initialScreen
 			case keyDown: cursor = (cursor + 1) % 2
 			case keyEnter:
 				if cursor == 0 {
+					themeReturnScreen = "desktop"
 					screen, cursor = "themes", 0
 				} else {
 					screen = "desktop-preview"
@@ -492,6 +494,7 @@ func (t *terminal) ReadKey() (key, error) {
 	case 'p', 'P': return keySave, nil
 	case 'd', 'D': return keyDelete, nil
 	case 'a', 'A': return keyApply, nil
+	case 'l', 'L': return keySelectAll, nil
 	case 0x1b:
 		second, err := t.reader.ReadByte()
 		if err != nil || second != '[' { return keyOther, nil }

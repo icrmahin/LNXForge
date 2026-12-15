@@ -203,9 +203,9 @@ func runApps(args []string, manager pkgmgr.Manager) int {
 	case "install-all", "all":
 		ids := make([]string, 0, len(apps.Catalog()))
 		for _, item := range apps.Catalog() { ids = append(ids, item.ID) }
-		fmt.Printf("This will install all %d catalog applications for your user from Flathub.\\n", len(ids))
+		fmt.Printf("This will install all %d catalog applications for your user from Flathub.\n", len(ids))
 		if !confirm("Continue? [y/N] ") { fmt.Println("Cancelled."); return 0 }
-		if err := apps.Install(ids, manager); err != nil { fmt.Fprintf(os.Stderr, "%v\\n", err); return 1 }
+		if err := apps.Install(ids, manager); err != nil { fmt.Fprintf(os.Stderr, "%v\n", err); return 1 }
 		fmt.Println("All catalog applications installed.")
 		return 0
 	case "install":

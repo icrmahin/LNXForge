@@ -2,7 +2,10 @@ package toolbox
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -109,6 +112,8 @@ func InstallDeveloperTool(name string, manager pkgmgr.Manager) error {
 	case "pnpm", "bun", "opencode", "hex":
 		installer := runtimeInstallers[strings.ToLower(strings.TrimSpace(name))]
 		return runOfficialInstaller(installer.URL, installer.Shell)
+	case "opencode-desktop":
+		return installOpenCodeDesktop()
 	case "helix", "hx":
 		return installPackageKey("helix", manager)
 	case "github-cli", "gh":
@@ -118,7 +123,7 @@ func InstallDeveloperTool(name string, manager pkgmgr.Manager) error {
 	case "developer":
 		return InstallBundle("developer", manager)
 	default:
-		return fmt.Errorf("unknown developer tool %q; choose pnpm, bun, opencode, hex, helix, github-cli, terminal or developer", name)
+		return fmt.Errorf("unknown developer tool %q; choose pnpm, bun, opencode, opencode-desktop, hex, helix, github-cli, terminal or developer", name)
 	}
 }
 
@@ -126,13 +131,158 @@ func InstallAllDeveloperTools(manager pkgmgr.Manager) error {
 	if !manager.Available() {
 		return errors.New("no supported package manager was detected")
 	}
-	for _, name := range []string{"terminal", "developer", "helix", "pnpm", "bun", "opencode", "hex"} {
+	for _, name := range []string{"terminal", "developer", "helix", "pnpm", "bun", "opencode", "opencode-desktop", "hex"} {
 		fmt.Printf("\nLNXForge: installing %s\n", name)
 		if err := InstallDeveloperTool(name, manager); err != nil {
 			return fmt.Errorf("installing %s: %w", name, err)
 		}
 	}
 	return nil
+}
+
+
+func installOpenCodeDesktop() error {
+	assetName := ""
+	switch runtime.GOARCH {
+	case "amd64":
+		assetName = "opencode-desktop-linux-x86_64.AppImage"
+	case "arm64":
+		assetName = "opencode-desktop-linux-arm64.AppImage"
+	default:
+		return fmt.Errorf("OpenCode Desktop does not publish a supported AppImage for %s", runtime.GOARCH)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/anomalyco/opencode/releases/latest", nil)
+	if err != nil {
+		return err
+	}
+	apiClient := &http.Client{Timeout: 2 * time.Minute}
+	response, err := apiClient.Do(request)
+	if err != nil {
+		return fmt.Errorf("checking the official OpenCode Desktop release: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("checking the official OpenCode Desktop release: HTTP %s", response.Status)
+	}
+	var metadata map[string]any
+	if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&metadata); err != nil {
+		return fmt.Errorf("reading OpenCode release metadata: %w", err)
+	}
+	tag, _ := metadata["tag_name"].(string)
+	assets, _ := metadata["assets"].([]any)
+	var assetURL, expectedDigest string
+	for _, entry := range assets {
+		asset, _ := entry.(map[string]any)
+		name, _ := asset["name"].(string)
+		if name != assetName {
+			continue
+		}
+		assetURL, _ = asset["browser_download_url"].(string)
+		expectedDigest, _ = asset["digest"].(string)
+		break
+	}
+	if assetURL == "" || !strings.HasPrefix(expectedDigest, "sha256:") {
+		return fmt.Errorf("the official OpenCode release %s is missing %s or its SHA-256 digest", tag, assetName)
+	}
+	parsed, err := url.Parse(assetURL)
+	if err != nil || parsed.Scheme != "https" || parsed.Hostname() != "github.com" {
+		return errors.New("the OpenCode release returned an unexpected asset URL")
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	appDir := filepath.Join(home, ".local", "opt", "opencode-desktop")
+	appPath := filepath.Join(appDir, "opencode-desktop.AppImage")
+	if err := os.MkdirAll(appDir, 0o755); err != nil {
+		return err
+	}
+	fmt.Printf("Downloading OpenCode Desktop %s (%s)...\n", tag, runtime.GOARCH)
+	if err := downloadVerifiedAsset(assetURL, appPath, strings.TrimPrefix(expectedDigest, "sha256:"), 400<<20); err != nil {
+		return fmt.Errorf("installing OpenCode Desktop: %w", err)
+	}
+	if err := os.Chmod(appPath, 0o755); err != nil {
+		return err
+	}
+	if err := createOpenCodeDesktopEntry(home, appPath); err != nil {
+		return fmt.Errorf("installing desktop launcher: %w", err)
+	}
+	fmt.Printf("Installed OpenCode Desktop to %s\n", appPath)
+	return nil
+}
+
+func downloadVerifiedAsset(source, destination, expectedSHA256 string, maxBytes int64) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
+	if err != nil {
+		return err
+	}
+	allowedRedirectHosts := map[string]bool{
+		"github.com": true,
+		"release-assets.githubusercontent.com": true,
+		"objects.githubusercontent.com": true,
+	}
+	client := &http.Client{
+		Timeout: 30 * time.Minute,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if !allowedRedirectHosts[req.URL.Hostname()] {
+				return fmt.Errorf("refusing redirect to untrusted host %q", req.URL.Hostname())
+			}
+			if len(via) >= 5 {
+				return errors.New("too many redirects while downloading OpenCode Desktop")
+			}
+			return nil
+		},
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("download returned HTTP %s", response.Status)
+	}
+	temp, err := os.CreateTemp(filepath.Dir(destination), ".opencode-download-*.tmp")
+	if err != nil {
+		return err
+	}
+	tempPath := temp.Name()
+	defer os.Remove(tempPath)
+	hash := sha256.New()
+	written, copyErr := io.Copy(io.MultiWriter(temp, hash), io.LimitReader(response.Body, maxBytes+1))
+	closeErr := temp.Close()
+	if copyErr != nil {
+		return copyErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if written > maxBytes {
+		return fmt.Errorf("download exceeds %d MiB", maxBytes>>20)
+	}
+	actual := hex.EncodeToString(hash.Sum(nil))
+	if !strings.EqualFold(actual, expectedSHA256) {
+		return fmt.Errorf("SHA-256 mismatch: expected %s, got %s", expectedSHA256, actual)
+	}
+	if err := os.Chmod(tempPath, 0o755); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, destination)
+}
+
+func createOpenCodeDesktopEntry(home, appPath string) error {
+	applicationsDir := filepath.Join(home, ".local", "share", "applications")
+	if err := os.MkdirAll(applicationsDir, 0o755); err != nil {
+		return err
+	}
+	escapedPath := strings.ReplaceAll(strings.ReplaceAll(appPath, "\\", "\\\\"), "\"", "\\\"")
+	entry := "[Desktop Entry]\nType=Application\nName=OpenCode\nComment=Open source coding agent\nExec=\"" + escapedPath + "\" %U\nTerminal=false\nCategories=Development;IDE;\nStartupNotify=true\n"
+	return os.WriteFile(filepath.Join(applicationsDir, "opencode-desktop.desktop"), []byte(entry), 0o644)
 }
 
 func installPackageKey(key string, manager pkgmgr.Manager) error {
